@@ -106,7 +106,7 @@ function cartEntries() {
   }).filter(Boolean);
 }
 function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
-function productTotal() { return cartEntries().reduce((a, e) => a + e.p.qty * e.p.price, 0); }
+function productTotal() { return cartEntries().reduce((a, e) => a + e.qty * e.p.price, 0); }
 function setQty(id, qty) {
   qty = Math.max(0, Math.min(50, qty));
   if (qty === 0) delete cart[id]; else cart[id] = qty;
