@@ -1,0 +1,1104 @@
+/* ============================================================
+   Zuu Online Shop — app.js (အစစ် build)
+   Customer flow (၃ ဆင့်) + Admin + Supabase
+   Guest checkout အဓိက; အကောင့် optional (Supabase Auth OTP)
+   ============================================================ */
+
+/* ---------- စည်းကမ်း ၄ ချက် (အစစ် စာသား) ----------
+   မထည့်ဘူး: 'ငွေလက်ခံရရှိပါပြီရှင့်။ Order confirmed ✅'
+   (ပြေစာ မှန်/မမှန် အရင် စစ်ရမယ်) */
+const TERMS = [
+  'လာပို့တဲ့ခါ ၁၀မိနစ်တွင်း ဖုန်းကိုင်ပေးပါရှင့်။ ၂ရက်တွင်း ဆက်သွယ် မရတာ / ရက်ချိန်းတာ ဖြစ်ခဲ့ရင် စရံ အဆုံးပါနော်။ ပို့တဲ့ရက်မှာ ဆက်သွယ်မရတာ/ရက်ချိန်းတာရှိလို့ အသီးတွေ မကောင်းတော့ရင် တာဝန်မယူပါဘူးနော်။',
+  '‼️ပစ္စည်းလေး ရောက်တဲ့အခါ deli ရှေ့ ဖြစ်စေ / ကားဂိတ်မှာ ဖြစ်စေ ဖောက်စစ်ပေးပါနော်။ deli ရှေ့ (သို့) ဂိတ်တွင် ဖောက်မစစ်ဘဲ ပစ္စည်းကျန်တာ/မှားတာ ဖြစ်လျှင် တာဝန်ယူလို့မရလို့ပါနော်။',
+  '‼️ဖောက်မစစ်နိုင်ပါက စပြီး ဖောက်တဲ့ vd ရိုက်ပို့ပေးပါရှင့်',
+  '❌ ပစ္စည်းမစစ်ဘဲ ကျန်ပါက တာဝန်မယူပါ'
+];
+
+const CAT_LABELS = { food: 'စားသောက်ကုန်', nails: 'လက်သည်း', lashes: 'မျက်တောင်' };
+const STATUS_LABELS = {
+  pending: 'စောင့်နေသည်', confirmed: 'အတည်ပြု', preparing: 'ပြင်ဆင်နေသည်',
+  delivered: 'ပို့ပြီး', cancelled: 'ပယ်ဖျက်'
+};
+const STATUS_ORDER = ['pending', 'confirmed', 'preparing', 'delivered'];
+const PAY_METHODS = [
+  { id: 'deposit', label: 'စရံ 5000 ပေးသွင်းရန်', hint: 'စရံ ၅,၀၀၀ ပဲ အရင် လွှဲပြီး ကျန်ငွေ ပစ္စည်းရောက်မှ ပေးပါ' },
+  { id: 'full_product', label: 'ပစ္စည်းဖိုးရှင်းရန်', hint: 'ပစ္စည်းဖိုး အပြည့် လွှဲ — ပို့ခ ကျန်ငွေ အဖြစ် ရောက်မှ ပေး' },
+  { id: 'full_all', label: 'ပစ္စည်း+deliခ တစ်ခါတည်းရှင်းရန်', hint: 'ပစ္စည်းဖိုး + ပို့ခ အကုန် တစ်ခါတည်း လွှဲ' },
+  { id: 'bus_gate', label: 'နယ်ဝေး ကားဂိတ်တင်ရန်', hint: 'ပစ္စည်းဖိုး + ကားဂိတ်ခ ၄,၀၀၀ ကျပ်' }
+];
+
+/* ---------- State ---------- */
+let PRODUCTS = [], TOWNSHIPS = [], SETTINGS = {};
+let DATA_ERROR = '';
+let cart = {};            // productId -> qty
+let category = 'food';
+let step = 1;             // 1 products, 2 checkout, 3 voucher
+let lastOrder = null;     // တင်ပြီးတဲ့ အော်ဒါ (voucher ပြရန်)
+let lastOrderItems = [];
+let route = 'customer';   // 'customer' | 'admin'
+let adminUser = null;
+let adminTab = 'orders';
+let printTab = 'new';
+let adminOrders = [];
+let adminProducts = [];
+let trackResult = null;
+let trackError = '';
+let detailsOpen = {};     // productId -> bool
+
+const co = {
+  name: '', phone: '', township: '', address: '', note: '',
+  method: null, receiptFile: null, receiptPreview: null,
+  receiptLater: false, terms: false, busGate: ''
+};
+
+try { cart = JSON.parse(localStorage.getItem('zuu_cart') || '{}') || {}; } catch (e) { cart = {}; }
+function saveCart() { try { localStorage.setItem('zuu_cart', JSON.stringify(cart)); } catch (e) {} }
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const app = () => $('#app');
+function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtDate(iso) {
+  const d = new Date(iso || Date.now());
+  const p = n => String(n).padStart(2, '0');
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() +
+    ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+let toastTimer = null;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function copyText(txt, msg) {
+  const done = () => toast(msg || 'ကူးယူပြီးပါပြီ');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+  } else fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (e) {}
+  document.body.removeChild(ta);
+}
+
+/* ---------- Settings helpers ---------- */
+const S = k => SETTINGS[k] !== undefined && SETTINGS[k] !== '' ? SETTINGS[k] : null;
+const depositAmount = () => parseInt(S('deposit_amount') || '5000', 10);
+const gateFee = () => parseInt(S('bus_gate_fee') || '4000', 10);
+const kpayNumber = () => S('kpay_number') || '09796060769';
+const waveNumber = () => S('wave_number') || '09796060769';
+const accountName = () => S('account_name') || 'Linn Htoo Naing';
+const shopName = () => S('shop_name') || 'Zuu Online Shop';
+
+/* ---------- Cart ---------- */
+function cartEntries() {
+  return Object.keys(cart).map(id => {
+    const p = PRODUCTS.find(x => x.id === id);
+    return p && cart[id] > 0 ? { p, qty: cart[id] } : null;
+  }).filter(Boolean);
+}
+function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
+function productTotal() { return cartEntries().reduce((a, e) => a + e.p.qty * e.p.price, 0); }
+function setQty(id, qty) {
+  qty = Math.max(0, Math.min(50, qty));
+  if (qty === 0) delete cart[id]; else cart[id] = qty;
+  saveCart();
+  renderCartBar();
+  const card = document.querySelector('[data-pcard="' + id + '"]');
+  if (card) updateCardQty(card, id);
+}
+function townshipFee() {
+  if (co.method === 'bus_gate') return gateFee();
+  const t = TOWNSHIPS.find(x => x.name === co.township);
+  return t ? t.fee : 0;
+}
+function totals() {
+  const pt = productTotal();
+  const fee = cartCount() ? townshipFee() : 0;
+  const total = pt + fee;
+  let payNow = 0, remaining = 0;
+  if (co.method === 'deposit') { payNow = depositAmount(); remaining = total - payNow; }
+  else if (co.method === 'full_product') { payNow = pt; remaining = fee; }
+  else if (co.method === 'full_all' || co.method === 'bus_gate') { payNow = total; remaining = 0; }
+  return { pt, fee, total, payNow, remaining };
+}
+
+/* ---------- Routing ---------- */
+function isAdminHash() {
+  const h = (location.hash || '').toLowerCase().replace(/\/+$/, '');
+  return h === '#admin';
+}
+function goAdmin() { location.hash = '#admin'; }
+function goCustomer() {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  route = 'customer'; step = 1; render();
+}
+window.addEventListener('hashchange', () => { route = isAdminHash() ? 'admin' : 'customer'; render(); });
+
+/* ---------- Init ---------- */
+document.addEventListener('DOMContentLoaded', init);
+
+async function init() {
+  // Supabase library (CDN) load မရရင် ရှင်းရှင်း ပြမယ်
+  if (typeof sb === 'undefined' || typeof loadProducts !== 'function') {
+    DATA_ERROR = 'Supabase library load မရပါ — အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ပေးပါ။';
+    route = isAdminHash() ? 'admin' : 'customer';
+    render();
+    return;
+  }
+  // shrinking header
+  const sticky = $('#stickyTop');
+  window.addEventListener('scroll', () => {
+    sticky.classList.toggle('shrunk', window.scrollY > 24);
+  }, { passive: true });
+
+  // logo 5-tap → admin (3 စက္ကန့်အတွင်း ၅ ချက်)
+  let taps = [], tapTimer = null;
+  $('#logoBtn').addEventListener('click', () => {
+    const now = Date.now();
+    taps = taps.filter(t => now - t < 3000);
+    taps.push(now);
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { taps = []; }, 3000);
+    if (taps.length >= 5) { taps = []; goAdmin(); }
+  });
+
+  $('#accountBtn').addEventListener('click', openAccountSheet);
+  $('#termsFooterLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
+
+  route = isAdminHash() ? 'admin' : 'customer';
+  adminUser = await getAdminUser().catch(() => null);
+  await loadData();
+  render();
+}
+
+async function loadData() {
+  DATA_ERROR = '';
+  try {
+    const [p, t, s] = await Promise.all([loadProducts(), loadTownships(), loadSettings()]);
+    PRODUCTS = p; TOWNSHIPS = t; SETTINGS = s;
+    if (!PRODUCTS.length && !TOWNSHIPS.length) {
+      DATA_ERROR = 'Supabase မှာ ပစ္စည်း/ပို့ခ စာရင်း မတွေ့သေးပါ။ schema.sql ကို Supabase SQL Editor မှာ run ပေးပါ။';
+    }
+  } catch (e) {
+    console.error(e);
+    DATA_ERROR = 'Supabase ချိတ်ဆက်မှု မရပါ — ' + (e.message || 'schema.sql run ပြီးပြီလား စစ်ပေးပါ') +
+      '။ အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ကြည့်ပါ။';
+  }
+}
+
+/* ---------- Render root ---------- */
+function render() {
+  document.body.classList.toggle('admin-mode', route === 'admin');
+  $('#stepsBar').style.display = route === 'admin' ? 'none' : '';
+  $('#siteFooter').style.display = route === 'admin' ? 'none' : '';
+  $('#accountBtn').style.display = route === 'admin' ? 'none' : '';
+  updateSteps();
+  if (route === 'admin') { renderAdmin(); return; }
+  if (step === 1) renderProducts();
+  else if (step === 2) renderCheckout();
+  else renderVoucher();
+  renderCartBar();
+  window.scrollTo(0, 0);
+}
+
+function updateSteps() {
+  for (let i = 1; i <= 3; i++) {
+    const pill = $('#stepPill' + i);
+    pill.classList.remove('now', 'done');
+    if (route === 'customer') {
+      if (i < step) { pill.classList.add('done'); pill.textContent = '✓ ' + ['၁ ပစ္စည်း ရွေး', '၂ အော်ဒါတင်', '၃ ဘောင်ချာ'][i - 1]; }
+      else if (i === step) pill.classList.add('now');
+      else pill.textContent = ['၁ ပစ္စည်း ရွေး', '၂ အော်ဒါတင်', '၃ ဘောင်ချာ'][i - 1];
+    }
+  }
+}
+
+function navTo(n, back) {
+  step = n;
+  render();
+  const page = app().firstElementChild;
+  if (page) page.classList.add(back ? 'page-enter-back' : 'page-enter');
+}
+
+function renderCartBar() {
+  let bar = document.querySelector('.cart-bar');
+  if (route !== 'customer' || step !== 1) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.className = 'cart-bar';
+    bar.innerHTML = '<div class="cart-bar-inner"><button class="cart-btn" id="cartGoBtn"></button></div>';
+    document.body.appendChild(bar);
+    bar.querySelector('#cartGoBtn').addEventListener('click', () => {
+      if (cartCount() > 0) navTo(2, false);
+    });
+  }
+  const btn = bar.querySelector('#cartGoBtn');
+  const n = cartCount();
+  btn.disabled = n === 0;
+  btn.textContent = n === 0
+    ? 'ပစ္စည်း ရွေးပေးပါ'
+    : '🛒 ' + n + ' မျိုး • ' + fmt(productTotal()) + ' ကျပ် — Order တင်မယ်';
+}
+
+/* ============================================================
+   CUSTOMER — Step 1: ပစ္စည်း ရွေး
+   ============================================================ */
+function renderProducts() {
+  const foods = PRODUCTS.filter(p => p.category === 'food');
+  const empty = DATA_ERROR
+    ? '<div class="alert err">' + esc(DATA_ERROR) + '<br><button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div>'
+    : '';
+  let catBody = '';
+  if (category === 'food') {
+    catBody = foods.length
+      ? '<div class="grid">' + foods.map(productCardHTML).join('') + '</div>'
+      : '<div class="coming-soon"><div class="big">🍲</div><b>ပစ္စည်း မရှိသေးပါ</b>မကြာမီ ပစ္စည်းတွေ ထည့်ပေးပါမယ်</div>';
+  } else {
+    catBody = '<div class="coming-soon"><div class="big">✨</div><b>မကြာမီ လာမည်</b>' +
+      esc(CAT_LABELS[category]) + ' ပစ္စည်းတွေ မကြာမီ ရောက်ပါမယ်</div>';
+  }
+
+  app().innerHTML =
+    '<div class="page">' + empty +
+    '<div class="cat-bar">' +
+      ['food', 'nails', 'lashes'].map(c =>
+        '<button class="cat-btn' + (category === c ? ' active' : '') + '" data-cat="' + c + '">' + CAT_LABELS[c] + '</button>'
+      ).join('') +
+    '</div>' +
+    catBody +
+    '<div class="card mt"><div class="section-title">🔍 အော်ဒါ အခြေအနေ စစ်ရန်</div>' +
+      '<div class="muted" style="margin-bottom:10px">Order နံပါတ် + ဖုန်းနံပါတ် နဲ့ စစ်လို့ရပါတယ်</div>' +
+      '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-9042" autocomplete="off"></div>' +
+      '<div class="field"><label>ဖုန်းနံပါတ်</label><input id="trackPhone" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="off"></div>' +
+      '<button class="btn" id="trackBtn">အခြေအနေ စစ်မယ်</button>' +
+      '<div id="trackOut"></div>' +
+    '</div>' +
+    '</div>';
+
+  document.querySelectorAll('.cat-btn').forEach(b =>
+    b.addEventListener('click', () => { category = b.dataset.cat; renderProducts(); renderCartBar(); }));
+  document.querySelectorAll('[data-pcard]').forEach(bindCard);
+  $('#trackBtn').addEventListener('click', doTrack);
+}
+
+function productPhotoHTML(p) {
+  if (p.image_url) return '<div class="p-photo"><img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy"></div>';
+  return '<div class="p-photo ph"><span class="emoji">🥭</span><span class="ph-text">ဓာတ်ပုံ မကြာမီ</span></div>';
+}
+
+function productCardHTML(p) {
+  const qty = cart[p.id] || 0;
+  const det = (p.details || '').trim();
+  return '<div class="pcard" data-pcard="' + p.id + '">' +
+    productPhotoHTML(p) +
+    '<div class="p-body">' +
+      '<div class="p-name">' + esc(p.name) + '</div>' +
+      (p.pack ? '<div class="p-pack">' + esc(p.pack) + '</div>' : '') +
+      (det
+        ? '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' +
+          (detailsOpen[p.id] ? '<div class="p-details">' + esc(det) + '</div>' : '')
+        : '') +
+      '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>' +
+      '<div class="stepper">' +
+        '<button data-dec="' + p.id + '"' + (qty === 0 ? ' disabled' : '') + '>−</button>' +
+        '<span class="qty">' + qty + '</span>' +
+        '<button data-inc="' + p.id + '">+</button>' +
+      '</div>' +
+      '<div class="p-line-total"' + (qty === 0 ? ' style="visibility:hidden"' : '') + '><span>စုစုပေါင်း</span>' + fmt(p.price * qty) + ' ကျပ်</div>' +
+    '</div></div>';
+}
+
+function bindCard(card) {
+  const id = card.dataset.pcard;
+  const inc = card.querySelector('[data-inc]');
+  const dec = card.querySelector('[data-dec]');
+  if (inc) inc.addEventListener('click', () => setQty(id, (cart[id] || 0) + 1));
+  if (dec) dec.addEventListener('click', () => setQty(id, (cart[id] || 0) - 1));
+  const detBtn = card.querySelector('[data-det]');
+  if (detBtn) detBtn.addEventListener('click', () => {
+    detailsOpen[id] = !detailsOpen[id];
+    renderProducts(); renderCartBar();
+  });
+}
+
+function updateCardQty(card, id) {
+  const p = PRODUCTS.find(x => x.id === id);
+  const qty = cart[id] || 0;
+  const qtyEl = card.querySelector('.qty');
+  if (qtyEl) qtyEl.textContent = qty;
+  const dec = card.querySelector('[data-dec]');
+  if (dec) dec.disabled = qty === 0;
+  const lt = card.querySelector('.p-line-total');
+  if (lt) {
+    lt.style.visibility = qty === 0 ? 'hidden' : 'visible';
+    if (p) lt.innerHTML = '<span>စုစုပေါင်း</span>' + fmt(p.price * qty) + ' ကျပ်';
+  }
+}
+
+/* ---------- Tracking ---------- */
+async function doTrack() {
+  const no = $('#trackNo').value.trim();
+  const ph = $('#trackPhone').value.trim();
+  const out = $('#trackOut');
+  if (!no || !ph) { out.innerHTML = '<div class="alert err mt">Order နံပါတ် + ဖုန်းနံပါတ် နှစ်ခုလုံး ဖြည့်ပေးပါ</div>'; return; }
+  out.innerHTML = '<div class="muted mt">ရှာနေပါတယ်…</div>';
+  try {
+    const o = await trackOrder(no, ph);
+    if (!o) {
+      out.innerHTML = '<div class="alert err mt">အော်ဒါ မတွေ့ပါ — Order နံပါတ် + ဖုန်း မှန်/မမှန် ပြန်စစ်ပေးပါ<br><span class="small">ဥပမာ: ZUU-9042</span></div>';
+      return;
+    }
+    const items = o.order_items || [];
+    const idx = STATUS_ORDER.indexOf(o.status);
+    out.innerHTML = '<div class="card track-result">' +
+      '<div class="v-order-no">' + esc(o.order_no) + '</div>' +
+      timelineHTML(o.status) +
+      '<div class="v-row"><span>အခြေအနေ</span><b>' + STATUS_LABELS[o.status] + '</b></div>' +
+      items.map(it => '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty + '</span><span>' + fmt(it.price * it.qty) + '</span></div>').join('') +
+      '<div class="v-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(o.product_total) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>ပို့ခ</span><span>' + fmt(o.delivery_fee) + ' ကျပ်</span></div>' +
+      '<div class="v-row total"><span>စုစုပေါင်း</span><span>' + fmt(o.total) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>စရံ ပေးထား</span><span class="green">' + fmt(o.paid_amount) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>ကျန်ငွေ</span><b>' + fmt(o.remaining) + ' ကျပ်</b></div>' +
+      '<div class="muted small" style="margin-top:8px">မှာယူချိန်: ' + fmtDate(o.created_at) + '</div>' +
+      '</div>';
+  } catch (e) {
+    out.innerHTML = '<div class="alert err mt">ရှာလို့ မရပါ — ' + esc(e.message || '') + '</div>';
+  }
+}
+
+function timelineHTML(status) {
+  const idx = STATUS_ORDER.indexOf(status);
+  if (idx < 0) return '';
+  return '<div class="timeline">' + STATUS_ORDER.map((s, i) =>
+    '<div class="tl-step' + (i < idx ? ' done' : i === idx ? ' now' : '') + '">' +
+    (i < idx ? '✓ ' : '') + STATUS_LABELS[s] + '</div>').join('') + '</div>';
+}
+
+/* ============================================================
+   CUSTOMER — Step 2: အော်ဒါတင် (checkout)
+   အကျဉ်းချုပ် အပေါ်မှာ အမြဲ (variant A)
+   ============================================================ */
+function renderCheckout() {
+  if (cartCount() === 0) { navTo(1, true); return; }
+  const t = totals();
+  const entries = cartEntries();
+  const townshipOpts = TOWNSHIPS.map(x =>
+    '<option value="' + esc(x.name) + '"' + (co.township === x.name ? ' selected' : '') + '>' +
+    esc(x.name) + ' — ' + fmt(x.fee) + ' ကျပ်</option>').join('');
+
+  app().innerHTML =
+    '<div class="page">' +
+    '<button class="btn btn-ghost btn-sm mb" id="backBtn">← ပစ္စည်း ပြန်ရွေး</button>' +
+
+    '<div class="card"><div class="section-title">🧾 အော်ဒါ အကျဉ်းချုပ်</div>' +
+      entries.map(e => '<div class="sum-item"><span>' + esc(e.p.name) + ' × ' + e.qty + '</span><span>' + fmt(e.p.price * e.qty) + ' ကျပ်</span></div>').join('') +
+      '<div class="sum-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(t.pt) + ' ကျပ်</span></div>' +
+      '<div class="sum-row"><span>ပို့ခ <span class="muted small" id="feeNote"></span></span><span id="feeVal">' + fmt(t.fee) + ' ကျပ်</span></div>' +
+      '<div class="sum-row total"><span>စုစုပေါင်း</span><span>' + fmt(t.total) + ' ကျပ်</span></div>' +
+    '</div>' +
+
+    '<div class="card"><div class="section-title">👤 ဝယ်သူ အချက်အလက်</div>' +
+      '<div class="field" id="fName"><label>အမည် *</label><input id="inName" value="' + esc(co.name) + '" placeholder="ဥပမာ မေမေ" autocomplete="name"><div class="field-error">အမည် ဖြည့်ပေးပါ</div></div>' +
+      '<div class="field" id="fPhone"><label>ဖုန်းနံပါတ် *</label><input id="inPhone" value="' + esc(co.phone) + '" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="tel"><div class="field-error">ဖုန်း 09 နဲ့ စ ပြီး ဂဏန်း ၉–၁၁ လုံး ဖြစ်ရမယ်</div></div>' +
+      '<div class="field" id="fTown"><label>မြို့နယ် *</label><select id="inTown"><option value="">— မြို့နယ် ရွေးပါ —</option>' + townshipOpts + '</select><div class="field-error">မြို့နယ် ရွေးပေးပါ</div><div class="hint" id="townNote"></div></div>' +
+      '<div class="field hidden" id="fGate"><label>ရောက်မယ့် မြို့ / ကားဂိတ် *</label><input id="inGate" value="' + esc(co.busGate) + '" placeholder="ဥပမာ မန္တလေး — ရွှေမန္တလာ ဂိတ်"><div class="field-error">မြို့ / ဂိတ် ဖြည့်ပေးပါ</div></div>' +
+      '<div class="field"><label>လိပ်စာ အပြည့်အစုံ *</label><textarea id="inAddr" rows="2" placeholder="ရပ်ကွက် / လမ်း / အိမ်အမှတ်">' + esc(co.address) + '</textarea><div class="field-error">လိပ်စာ ဖြည့်ပေးပါ</div></div>' +
+      '<div class="field"><label>မှတ်ချက် (မဖြစ်မနေ မဟုတ်)</label><input id="inNote" value="' + esc(co.note) + '" placeholder="ဥပမာ ဖုန်းဆက်ပြီး လာပို့ပါ"></div>' +
+    '</div>' +
+
+    '<div class="card"><div class="section-title">💳 ငွေရှင်းနည်း</div>' +
+      '<div id="payOpts">' + PAY_METHODS.map(m =>
+        '<button class="pay-opt' + (co.method === m.id ? ' selected' : '') + '" data-pay="' + m.id + '">' +
+        esc(m.label) + '<small>' + esc(m.hint) + '</small></button>').join('') + '</div>' +
+      '<div id="payDetail"></div>' +
+    '</div>' +
+
+    '<div class="card"><div class="section-title">🧾 ပြေစာပုံ</div>' +
+      '<div class="upload-box" id="uploadBox">' +
+        '<div>ငွေလွှဲပြီးရင် ပြေစာ screenshot တင်ပေးပါ</div>' +
+        '<label class="upload-btn" for="receiptFile">📷 ပြေစာပုံ ရွေးမယ်</label>' +
+        '<input type="file" id="receiptFile" accept="image/*">' +
+        '<div class="receipt-preview" id="receiptPreview">' + (co.receiptPreview ? '<img src="' + co.receiptPreview + '">' : '') + '</div>' +
+      '</div>' +
+      '<label class="check-line"><input type="checkbox" id="receiptLater"' + (co.receiptLater ? ' checked' : '') + '> <span>ပြေစာကို Telegram / Viber ကနေ ပို့မယ် <span class="muted">(အခု မတင်ဘဲ အော်ဒါတင်မယ်)</span></span></label>' +
+      '<div class="muted small">TikTok in-app browser မှာ ပုံတင်လို့ အဆင်မပြေရင် ဒီရွေးစရာကို သုံးပါ</div>' +
+    '</div>' +
+
+    '<div class="card">' +
+      '<label class="check-line"><input type="checkbox" id="termsChk"' + (co.terms ? ' checked' : '') + '> <span>စည်းကမ်းသတ်မှတ်ချက်များကို ဖတ်ပြီး သဘောတူပါတယ် — <a href="#" id="termsReadLink">ဖတ်ရန်</a></span></label>' +
+      '<button class="btn" id="placeBtn" disabled>Order တင်မယ်</button>' +
+      '<div class="muted small center" style="margin-top:8px" id="placeHint">ငွေရှင်းနည်း ရွေး + ပြေစာတင် + စည်းကမ်း သဘောတူမှ Order တင်လို့ရပါတယ်</div>' +
+    '</div>' +
+    '</div>';
+
+  $('#backBtn').addEventListener('click', () => navTo(1, true));
+  $('#inName').addEventListener('input', e => { co.name = e.target.value; validateCheckout(); });
+  $('#inPhone').addEventListener('input', e => { co.phone = e.target.value; validateCheckout(); });
+  $('#inAddr').addEventListener('input', e => { co.address = e.target.value; validateCheckout(); });
+  $('#inNote').addEventListener('input', e => { co.note = e.target.value; });
+  $('#inGate').addEventListener('input', e => { co.busGate = e.target.value; validateCheckout(); });
+  $('#inTown').addEventListener('change', e => {
+    co.township = e.target.value;
+    const t = TOWNSHIPS.find(x => x.name === co.township);
+    $('#townNote').textContent = t && t.note ? '🕐 ' + t.note : '';
+    refreshTotals();
+    validateCheckout();
+  });
+  document.querySelectorAll('.pay-opt').forEach(b =>
+    b.addEventListener('click', () => {
+      co.method = b.dataset.pay;
+      document.querySelectorAll('.pay-opt').forEach(x => x.classList.toggle('selected', x.dataset.pay === co.method));
+      const isGate = co.method === 'bus_gate';
+      $('#fTown').classList.toggle('hidden', isGate);
+      $('#fGate').classList.toggle('hidden', !isGate);
+      renderPayDetail();
+      refreshTotals();
+      validateCheckout();
+    }));
+  $('#receiptFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    co.receiptFile = f;
+    const rd = new FileReader();
+    rd.onload = () => {
+      co.receiptPreview = rd.result;
+      $('#receiptPreview').innerHTML = '<img src="' + rd.result + '">';
+      validateCheckout();
+    };
+    rd.readAsDataURL(f);
+  });
+  $('#receiptLater').addEventListener('change', e => { co.receiptLater = e.target.checked; validateCheckout(); });
+  $('#termsChk').addEventListener('change', e => { co.terms = e.target.checked; validateCheckout(); });
+  $('#termsReadLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
+  $('#placeBtn').addEventListener('click', placeOrder);
+
+  if (co.method) {
+    const isGate = co.method === 'bus_gate';
+    $('#fTown').classList.toggle('hidden', isGate);
+    $('#fGate').classList.toggle('hidden', !isGate);
+    renderPayDetail();
+  }
+  const t0 = TOWNSHIPS.find(x => x.name === co.township);
+  if (t0 && t0.note) $('#townNote').textContent = '🕐 ' + t0.note;
+  validateCheckout();
+}
+
+function refreshTotals() {
+  const t = totals();
+  const feeVal = $('#feeVal');
+  if (feeVal) feeVal.textContent = fmt(t.fee) + ' ကျပ်';
+  const rows = document.querySelectorAll('.sum-row.total span:last-child');
+  if (rows.length) rows[0].textContent = fmt(t.total) + ' ကျပ်';
+  renderPayDetail();
+}
+
+function renderPayDetail() {
+  const box = $('#payDetail');
+  if (!box) return;
+  if (!co.method) { box.innerHTML = ''; return; }
+  const t = totals();
+  box.innerHTML =
+    '<div class="amount-boxes">' +
+      '<div class="amount-box paynow"><div class="lbl">လွှဲရမယ့်ငွေ</div><div class="amt">' + fmt(t.payNow) + ' ကျပ်</div></div>' +
+      '<div class="amount-box"><div class="lbl">ကျန်ငွေ</div><div class="amt">' + fmt(t.remaining) + ' ကျပ်</div></div>' +
+    '</div>' +
+    '<div class="pay-card"><div class="info"><div class="method">KPay</div><div class="accname">' + esc(accountName()) + '</div><div class="number">' + esc(kpayNumber()) + '</div></div>' +
+      '<button class="copy-btn" data-copy="' + esc(kpayNumber()) + '">ကူးမယ်</button></div>' +
+    '<div class="pay-card"><div class="info"><div class="method">WavePay</div><div class="accname">' + esc(accountName()) + '</div><div class="number">' + esc(waveNumber()) + '</div></div>' +
+      '<button class="copy-btn" data-copy="' + esc(waveNumber()) + '">ကူးမယ်</button></div>' +
+    '<div class="muted small">ငွေလွှဲပြီးရင် ပြေစာ screenshot ကို အောက်မှာ တင်ပေးပါ</div>';
+  box.querySelectorAll('[data-copy]').forEach(b =>
+    b.addEventListener('click', () => copyText(b.dataset.copy, 'နံပါတ် ကူးယူပြီးပါပြီ')));
+}
+
+function validPhone(p) { return /^09\d{7,9}$/.test(normPhone(p)); }
+
+function validateCheckout() {
+  const okName = co.name.trim().length > 0;
+  const okPhone = validPhone(co.phone);
+  const isGate = co.method === 'bus_gate';
+  const okTown = isGate ? co.busGate.trim().length > 0 : co.township.length > 0;
+  const okAddr = co.address.trim().length > 0;
+  $('#fName').classList.toggle('invalid', !okName);
+  $('#fPhone').classList.toggle('invalid', !okPhone);
+  if (isGate) { $('#fGate').classList.toggle('invalid', !okTown); $('#fTown').classList.remove('invalid'); }
+  else { $('#fTown').classList.toggle('invalid', !okTown); $('#fGate').classList.remove('invalid'); }
+  const addrField = $('#inAddr').closest('.field');
+  addrField.classList.toggle('invalid', !okAddr);
+  const okMethod = !!co.method;
+  const okReceipt = co.receiptLater || !!co.receiptFile;
+  const ok = okName && okPhone && okTown && okAddr && okMethod && okReceipt && co.terms;
+  const btn = $('#placeBtn');
+  if (btn) btn.disabled = !ok;
+  const hint = $('#placeHint');
+  if (hint) {
+    hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
+      (!okMethod ? 'ငွေရှင်းနည်း ရွေးပေးပါ' :
+      !okReceipt ? 'ပြေစာပုံ တင်ပေးပါ (သို့မဟုတ် Telegram/Viber ကနေ ပို့မယ် ရွေးပါ)' :
+      !co.terms ? 'စည်းကမ်း သဘောတူဖို့ အမှန်ခြစ်ပေးပါ' :
+      'အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
+  }
+  return ok;
+}
+
+async function placeOrder() {
+  if (!validateCheckout()) return;
+  const btn = $('#placeBtn');
+  btn.disabled = true;
+  btn.textContent = 'တင်နေပါတယ်…';
+  try {
+    const t = totals();
+    const entries = cartEntries();
+    const order = {
+      customer_name: co.name.trim(),
+      customer_phone: co.phone.trim(),
+      township: co.method === 'bus_gate' ? co.busGate.trim() : co.township,
+      address: co.address.trim() + (co.note.trim() ? ' (' + co.note.trim() + ')' : ''),
+      payment_method: co.method,
+      product_total: t.pt,
+      delivery_fee: t.fee,
+      total: t.total,
+      paid_amount: t.payNow,
+      remaining: t.remaining,
+      receipt_via: co.receiptLater ? 'telegram' : 'upload',
+      bus_gate: co.method === 'bus_gate' ? co.busGate.trim() : ''
+    };
+    const items = entries.map(e => ({
+      product_id: e.p.id, product_name: e.p.name,
+      category: e.p.category, price: e.p.price, qty: e.qty
+    }));
+    const orderNo = await createOrder(order, items, co.receiptLater ? null : co.receiptFile);
+    lastOrder = { ...order, order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
+    lastOrderItems = items.map(it => ({ ...it }));
+    cart = {}; saveCart();
+    co.receiptFile = null; co.receiptPreview = null; co.method = null; co.terms = false; co.receiptLater = false;
+    navTo(3, false);
+    toast('Order တင်ပြီးပါပြီ ✅');
+  } catch (e) {
+    console.error(e);
+    btn.disabled = false;
+    btn.textContent = 'Order တင်မယ်';
+    alert('Order တင်လို့ မရပါ — ' + (e.message || 'အင်တာနက် စစ်ပေးပါ'));
+  }
+}
+
+/* ============================================================
+   CUSTOMER — Step 3: ဘောင်ချာ
+   ============================================================ */
+function renderVoucher() {
+  const o = lastOrder;
+  if (!o) { navTo(1, true); return; }
+  const t = { pt: o.product_total, fee: o.delivery_fee, total: o.total, payNow: o.paid_amount, remaining: o.remaining };
+  app().innerHTML =
+    '<div class="page">' +
+    '<div class="voucher" id="voucherCard">' +
+      '<h2>' + esc(shopName()) + '</h2>' +
+      '<div class="v-sub">အသီးစုံ အချဉ်ပေါင်း • ရန်ကုန်မြို့တွင်း ပို့ပေးပါတယ်</div>' +
+      '<div class="v-order-no">' + esc(o.order_no) + '</div>' +
+      '<div class="v-row"><span>အမည်</span><span>' + esc(o.customer_name) + '</span></div>' +
+      '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
+      '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
+      '<div class="v-row"><span>လိပ်စာ</span><span style="text-align:right">' + esc(o.address) + '</span></div>' +
+      '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
+      '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
+      '<div class="v-cat-head">မှာယူသည့်အမျိုးအစား</div>' +
+      lastOrderItems.map(it =>
+        '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty +
+        '<span class="chip">' + esc(CAT_LABELS[it.category] || it.category) + '</span></span>' +
+        '<span>' + fmt(it.price * it.qty) + '</span></div>').join('') +
+      '<div class="v-row" style="margin-top:6px"><span>ပစ္စည်းဖိုး</span><span>' + fmt(t.pt) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>ပို့ခ</span><span>' + fmt(t.fee) + ' ကျပ်</span></div>' +
+      '<div class="v-row total"><span>စုစုပေါင်း</span><span>' + fmt(t.total) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>စရံ ပေးထား</span><span class="green">' + fmt(t.payNow) + ' ကျပ်</span></div>' +
+      '<div class="v-row"><span>ကျန်ငွေ</span><b>' + fmt(t.remaining) + ' ကျပ်</b></div>' +
+    '</div>' +
+    timelineHTML(o.status) +
+    '<div class="alert ok" style="margin-top:10px">ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ် — Order နံပါတ် <b>' + esc(o.order_no) + '</b> ကို မှတ်ထားပေးပါ</div>' +
+    '<div class="btn-row mt">' +
+      '<button class="btn btn-outline" id="printBtn">🖨️ Print ထုတ်မယ်</button>' +
+      '<button class="btn" id="pngBtn">⬇️ ဘောင်ချာ သိမ်းမယ် (PNG)</button>' +
+    '</div>' +
+    '<button class="btn btn-ghost mt" id="againBtn">နောက်ထပ် မှာမယ်</button>' +
+    '</div>';
+  $('#printBtn').addEventListener('click', () => printVoucher(o, lastOrderItems));
+  $('#pngBtn').addEventListener('click', () => downloadVoucherPNG(o, lastOrderItems));
+  $('#againBtn').addEventListener('click', () => { step = 1; category = 'food'; render(); });
+}
+
+/* ---------- Voucher print (80mm) ---------- */
+function voucherPrintHTML(o, items) {
+  return '<h2>' + esc(shopName()) + '</h2>' +
+    '<div style="text-align:center;font-size:11px">အသီးစုံ အချဉ်ပေါင်း</div>' +
+    '<div style="text-align:center;font-weight:800;margin:4px 0">' + esc(o.order_no) + '</div>' +
+    '<div class="v-row"><span>အမည်</span><span>' + esc(o.customer_name) + '</span></div>' +
+    '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
+    '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
+    '<div class="v-row"><span>လိပ်စာ</span><span>' + esc(o.address) + '</span></div>' +
+    '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
+    '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
+    '<div style="border-top:1px dashed #000;margin:8px 0 4px;padding-top:6px;font-weight:800">မှာယူသည့်အမျိုးအစား</div>' +
+    items.map(it => '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty + '</span><span>' + fmt(it.price * it.qty) + '</span></div>').join('') +
+    '<div style="border-top:1px solid #000;margin-top:6px;padding-top:6px">' +
+    '<div class="v-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(o.product_total) + ' ကျပ်</span></div>' +
+    '<div class="v-row"><span>ပို့ခ</span><span>' + fmt(o.delivery_fee) + ' ကျပ်</span></div>' +
+    '<div class="v-row"><span><b>စုစုပေါင်း</b></span><span><b>' + fmt(o.total) + ' ကျပ်</b></span></div>' +
+    '<div class="v-row"><span>စရံ ပေးထား</span><span>' + fmt(o.paid_amount) + ' ကျပ်</span></div>' +
+    '<div class="v-row"><span><b>ကျန်ငွေ</b></span><span><b>' + fmt(o.remaining) + ' ကျပ်</b></span></div></div>' +
+    '<div style="text-align:center;margin-top:10px;font-size:11px">ကျေးဇူးတင်ပါတယ် 🙏</div>';
+}
+function printVoucher(o, items) {
+  $('#print-area').innerHTML = voucherPrintHTML(o, items);
+  window.print();
+}
+
+/* ---------- Voucher PNG ---------- */
+function downloadVoucherPNG(o, items) {
+  const c = document.createElement('canvas');
+  const W = 640, lineH = 34, top = 30;
+  const rows = 14 + items.length;
+  c.width = W; c.height = top + rows * lineH + 70;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
+  x.fillStyle = '#15803D'; x.font = '800 30px "Noto Sans Myanmar", sans-serif';
+  x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + 10);
+  x.fillStyle = '#6B7280'; x.font = '400 18px "Noto Sans Myanmar", sans-serif';
+  x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + 42);
+  x.fillStyle = '#111'; x.font = '800 26px "Noto Sans Myanmar", sans-serif';
+  x.fillText(o.order_no, W / 2, top + 84);
+  x.textAlign = 'left'; x.font = '400 20px "Noto Sans Myanmar", sans-serif';
+  let y = top + 130;
+  const row = (a, b, bold) => {
+    x.font = (bold ? '800 ' : '400 ') + '20px "Noto Sans Myanmar", sans-serif';
+    x.fillText(a, 30, y);
+    x.textAlign = 'right'; x.fillText(b, W - 30, y); x.textAlign = 'left';
+    y += lineH;
+  };
+  row('အမည်', o.customer_name);
+  row('ဖုန်း', o.customer_phone);
+  row('မြို့နယ်', o.township);
+  row('ငွေရှင်းနည်း', PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method);
+  row('မှာယူချိန်', fmtDate(o.created_at));
+  y += 6; x.font = '800 21px "Noto Sans Myanmar", sans-serif';
+  x.fillText('မှာယူသည့်အမျိုးအစား', 30, y); y += lineH;
+  items.forEach(it => row(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်'));
+  y += 4;
+  x.strokeStyle = '#999'; x.beginPath(); x.moveTo(30, y); x.lineTo(W - 30, y); x.stroke(); y += lineH;
+  row('ပစ္စည်းဖိုး', fmt(o.product_total) + ' ကျပ်');
+  row('ပို့ခ', fmt(o.delivery_fee) + ' ကျပ်');
+  row('စုစုပေါင်း', fmt(o.total) + ' ကျပ်', true);
+  row('စရံ ပေးထား', fmt(o.paid_amount) + ' ကျပ်');
+  row('ကျန်ငွေ', fmt(o.remaining) + ' ကျပ်', true);
+  const a = document.createElement('a');
+  a.download = o.order_no + '.png';
+  a.href = c.toDataURL('image/png');
+  a.click();
+  toast('ဘောင်ချာ PNG သိမ်းပြီးပါပြီ');
+}
+
+/* ============================================================
+   MODALS — စည်းကမ်း / အကောင့်
+   ============================================================ */
+function openModal(html) {
+  $('#modalRoot').innerHTML = '<div class="modal-overlay" id="modalOverlay"><div class="modal-sheet">' + html + '</div></div>';
+  $('#modalOverlay').addEventListener('click', e => { if (e.target.id === 'modalOverlay') closeModal(); });
+}
+function closeModal() { $('#modalRoot').innerHTML = ''; }
+
+function openTermsModal() {
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>စည်းကမ်းသတ်မှတ်ချက်များ</h3>' +
+    TERMS.map((t, i) => '<p style="margin-bottom:12px"><b>' + (i + 1) + '.</b> ' + esc(t) + '</p>').join('') +
+    '<button class="btn mt" id="mOk">ပိတ်မယ်</button>');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#mOk').addEventListener('click', closeModal);
+}
+
+/* ---------- Customer account (optional — Supabase Auth email OTP) ---------- */
+let acctState = { email: '', otpSent: false, busy: false };
+async function openAccountSheet() {
+  const { data } = await sb.auth.getUser().catch(() => ({ data: null }));
+  const user = data?.user || null;
+  if (user) {
+    openModal('<button class="modal-close" id="mClose">✕</button><h3>👤 အကောင့်</h3>' +
+      '<p>ဝင်ထားတဲ့ အကောင့်: <b>' + esc(user.email || '') + '</b></p>' +
+      '<p class="muted small mt">အော်ဒါ အခြေအနေ စစ်တာက Order နံပါတ် + ဖုန်းနဲ့ စစ်ရပါတယ် (ပစ္စည်း ရွေးတဲ့ စာမျက်နှာမှာ ရှိတယ်)။</p>' +
+      '<div class="acct-row"><button class="btn btn-ghost" id="acctOut">ထွက်မယ်</button><button class="btn" id="mOk">ပိတ်မယ်</button></div>');
+    $('#mClose').addEventListener('click', closeModal);
+    $('#mOk').addEventListener('click', closeModal);
+    $('#acctOut').addEventListener('click', async () => {
+      await sb.auth.signOut(); closeModal(); toast('အကောင့်က ထွက်ပြီးပါပြီ');
+    });
+    return;
+  }
+  acctState = { email: '', otpSent: false, busy: false };
+  renderAccountForm();
+}
+function renderAccountForm() {
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>👤 အကောင့် ဖွင့်ရန် / ဝင်ရန်</h3>' +
+    '<p class="muted small">အကောင့် မဖွင့်ဘဲ <b>ဧည့်သည်အနေနဲ့ မှာလို့ရပါတယ်</b> — အကောင့်က လုံးဝ optional ပါ။</p>' +
+    '<div class="field mt"><label>Gmail / Email</label><input id="acctEmail" type="email" placeholder="ဥပမာ you@gmail.com" value="' + esc(acctState.email) + '"></div>' +
+    '<div id="acctOtpWrap" class="' + (acctState.otpSent ? '' : 'hidden') + '">' +
+      '<div class="field"><label>OTP ကုဒ် (၆ လုံး) — Email ထဲ ပို့ထားပါတယ်</label><input id="acctOtp" inputmode="numeric" maxlength="6" placeholder="••••••"></div></div>' +
+    '<div id="acctErr"></div>' +
+    '<button class="btn" id="acctSend">' + (acctState.otpSent ? 'OTP အတည်ပြုမယ်' : 'OTP ပို့မယ်') + '</button>' +
+    '<p class="muted small mt">OTP က Email နဲ့ ပို့တာမို့ အခမဲ့ နီးပါးပါ။ SMS OTP မဟုတ်ပါ။</p>');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#acctSend').addEventListener('click', async () => {
+    const errBox = $('#acctErr');
+    const btn = $('#acctSend');
+    if (acctState.busy) return;
+    acctState.busy = true; btn.disabled = true;
+    try {
+      if (!acctState.otpSent) {
+        const email = $('#acctEmail').value.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Email မှန်/မမှန် စစ်ပေးပါ');
+        acctState.email = email;
+        const { error } = await sb.auth.signInWithOtp({ email });
+        if (error) throw error;
+        acctState.otpSent = true;
+        renderAccountForm();
+        toast('OTP ပို့ပြီးပါပြီ — Email စစ်ပေးပါ');
+      } else {
+        const token = $('#acctOtp').value.trim();
+        if (token.length !== 6) throw new Error('OTP ၆ လုံး ဖြည့်ပေးပါ');
+        const { error } = await sb.auth.verifyOtp({ email: acctState.email, token, type: 'email' });
+        if (error) throw error;
+        closeModal(); toast('အကောင့် ဝင်ပြီးပါပြီ ✅');
+        $('#accountBtnText').textContent = 'အကောင့် ✓';
+      }
+    } catch (e) {
+      errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'မရပါ') + '</div>';
+      btn.disabled = false;
+    } finally { acctState.busy = false; }
+  });
+}
+
+/* ============================================================
+   ADMIN
+   ============================================================ */
+function renderAdmin() {
+  if (!adminUser) { renderAdminLogin(); return; }
+  renderAdminDashboard();
+}
+
+function renderAdminLogin() {
+  app().innerHTML =
+    '<div class="page" style="max-width:480px">' +
+    '<div class="card"><div class="section-title">🔐 Admin ဝင်ရန်</div>' +
+      '<p class="muted small" style="margin-bottom:12px">ဆိုင်ရှင် အကောင့်နဲ့ပဲ ဝင်လို့ရပါတယ်</p>' +
+      '<div class="field"><label>Email</label><input id="admEmail" type="email" value="' + ADMIN_EMAIL + '"></div>' +
+      '<div class="field"><label>Password</label><input id="admPass" type="password" placeholder="Password ဖြည့်ပေးပါ" autocomplete="current-password"></div>' +
+      '<div id="admErr"></div>' +
+      '<button class="btn" id="admLoginBtn">Admin အနေနဲ့ ဝင်မယ်</button>' +
+      '<button class="btn btn-ghost mt" id="admBackBtn">← ဝယ်သူ စာမျက်နှာသို့</button>' +
+    '</div></div>';
+  $('#admBackBtn').addEventListener('click', goCustomer);
+  const doLogin = async () => {
+    const email = $('#admEmail').value.trim();
+    const pass = $('#admPass').value;
+    const errBox = $('#admErr');
+    if (!pass) { errBox.innerHTML = '<div class="alert err">Password ဖြည့်ပေးပါ</div>'; return; }
+    const btn = $('#admLoginBtn');
+    btn.disabled = true; btn.textContent = 'ဝင်နေပါတယ်…';
+    try {
+      adminUser = await adminSignIn(email, pass);
+      await refreshAdminData();
+      renderAdminDashboard();
+    } catch (e) {
+      errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'ဝင်လို့ မရပါ — Email/Password စစ်ပေးပါ') + '</div>';
+      btn.disabled = false; btn.textContent = 'Admin အနေနဲ့ ဝင်မယ်';
+    }
+  };
+  $('#admLoginBtn').addEventListener('click', doLogin);
+  $('#admPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+}
+
+async function refreshAdminData() {
+  try {
+    const [o, p, s] = await Promise.all([loadOrders(), loadProducts(), loadSettings()]);
+    adminOrders = o; adminProducts = p; SETTINGS = s;
+  } catch (e) {
+    console.error(e);
+    toast('Admin data ဖတ်လို့ မရပါ — ' + (e.message || ''));
+  }
+}
+
+function renderAdminDashboard() {
+  const pending = adminOrders.filter(o => o.status === 'pending').length;
+  const sales = adminOrders.filter(o => o.status !== 'cancelled')
+    .reduce((a, o) => a + (o.total || 0), 0);
+  app().innerHTML =
+    '<div class="page">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
+      '<h2 style="font-size:19px;color:var(--green)">Admin — ' + esc(shopName()) + '</h2>' +
+      '<button class="mini-btn" id="admOutBtn">ထွက်မယ်</button>' +
+    '</div>' +
+    '<div class="stats-row">' +
+      '<div class="stat"><b>' + adminOrders.length + '</b><span>အော်ဒါ</span></div>' +
+      '<div class="stat"><b>' + pending + '</b><span>စောင့်နေသည်</span></div>' +
+      '<div class="stat"><b>' + fmt(sales) + '</b><span>ရောင်းရ (ကျပ်)</span></div>' +
+    '</div>' +
+    '<div class="admin-tabs">' +
+      '<button class="admin-tab' + (adminTab === 'orders' ? ' active' : '') + '" data-tab="orders">Order များ</button>' +
+      '<button class="admin-tab' + (adminTab === 'products' ? ' active' : '') + '" data-tab="products">ပစ္စည်း</button>' +
+      '<button class="admin-tab' + (adminTab === 'settings' ? ' active' : '') + '" data-tab="settings">ဆက်တင်</button>' +
+    '</div>' +
+    '<div id="adminTabBody"></div>' +
+    '</div>';
+  $('#admOutBtn').addEventListener('click', async () => {
+    await adminSignOut(); adminUser = null; goCustomer();
+  });
+  document.querySelectorAll('.admin-tab').forEach(b =>
+    b.addEventListener('click', () => { adminTab = b.dataset.tab; renderAdminDashboard(); }));
+  if (adminTab === 'orders') renderAdminOrders();
+  else if (adminTab === 'products') renderAdminProducts();
+  else renderAdminSettings();
+}
+
+/* ---------- Admin: Orders ---------- */
+function renderAdminOrders() {
+  const body = $('#adminTabBody');
+  const news = adminOrders.filter(o => !o.printed && o.status !== 'cancelled');
+  const printed = adminOrders.filter(o => o.printed || o.status === 'cancelled');
+  const list = printTab === 'new' ? news : printed;
+  body.innerHTML =
+    '<div class="subtabs">' +
+      '<button class="subtab' + (printTab === 'new' ? ' active' : '') + '" data-pt="new">အော်ဒါအသစ်' + (news.length ? '<span class="badge">' + news.length + '</span>' : '') + '</button>' +
+      '<button class="subtab' + (printTab === 'printed' ? ' active' : '') + '" data-pt="printed">print ထုတ်ပြီး' + (printed.length ? '<span class="badge green">' + printed.length + '</span>' : '') + '</button>' +
+    '</div>' +
+    (list.length ? list.map(orderCardHTML).join('') :
+      '<div class="coming-soon"><div class="big">📭</div><b>အော်ဒါ မရှိသေးပါ</b></div>');
+  body.querySelectorAll('.subtab').forEach(b =>
+    b.addEventListener('click', () => { printTab = b.dataset.pt; renderAdminOrders(); }));
+  body.querySelectorAll('[data-act]').forEach(bindOrderAction);
+}
+
+function orderCardHTML(o) {
+  const items = o.order_items || [];
+  return '<div class="order-card" data-order="' + o.id + '">' +
+    '<div class="oc-head"><span class="oc-no">' + esc(o.order_no) + '</span>' +
+    '<span class="status-pill st-' + o.status + '">' + STATUS_LABELS[o.status] + (o.status === 'delivered' ? ' ✓' : '') + '</span></div>' +
+    '<div class="oc-line"><b>အမည်:</b> ' + esc(o.customer_name) + '</div>' +
+    '<div class="oc-line"><b>ဖုန်း:</b> ' + esc(o.customer_phone) + '</div>' +
+    '<div class="oc-line"><b>လိပ်စာ:</b> ' + esc(o.township) + ' — ' + esc(o.address) + '</div>' +
+    '<div class="oc-line"><b>မှာယူသည့်အမျိုးအစား:</b> ' +
+      items.map(it => esc(it.product_name) + ' × ' + it.qty +
+        ' <span class="chip" style="font-size:11px;background:var(--green-light);color:var(--green-dark);border-radius:999px;padding:1px 7px">' + esc(CAT_LABELS[it.category] || it.category) + '</span>').join(', ') +
+    '</div>' +
+    '<div class="oc-line"><b>ငွေရှင်းနည်း:</b> ' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</div>' +
+    '<div class="oc-line"><b>စုစုပေါင်း:</b> ' + fmt(o.total) + ' ကျပ် • <b>စရံ ပေးထား:</b> ' + fmt(o.paid_amount) + ' • <b>ကျန်:</b> ' + fmt(o.remaining) + '</div>' +
+    '<div class="oc-line muted small">မှာယူချိန်: ' + fmtDate(o.created_at) +
+      (o.printed_at ? ' • print ထုတ်ချိန်: ' + fmtDate(o.printed_at) : '') + '</div>' +
+    (o.receipt_url
+      ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
+      : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>') +
+    '<div class="oc-actions">' +
+      (o.status === 'pending' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✓ အတည်ပြု + ဘောင်ချာထုတ်</button>' : '') +
+      (o.status === 'confirmed' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပြင်ဆင်နေသည် →</button>' : '') +
+      (o.status === 'preparing' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပို့ပြီး ✓</button>' : '') +
+      '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' +
+      (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>' : '') +
+      (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
+    '</div></div>';
+}
+
+function bindOrderAction(btn) {
+  btn.addEventListener('click', async () => {
+    const id = btn.dataset.id;
+    const act = btn.dataset.act;
+    const o = adminOrders.find(x => x.id === id);
+    if (!o) return;
+    try {
+      if (act === 'confirm') {
+        await updateOrderStatus(id, 'confirmed');
+        await markOrderPrinted(id);
+        o.status = 'confirmed'; o.printed = true; o.printed_at = new Date().toISOString();
+        openAdminVoucher(o);
+        renderAdminDashboard();
+      } else if (act === 'advance') {
+        const next = o.status === 'confirmed' ? 'preparing' : 'delivered';
+        await updateOrderStatus(id, next);
+        o.status = next;
+        renderAdminDashboard();
+        toast('အခြေအနေ ပြောင်းပြီးပါပြီ — ' + STATUS_LABELS[next]);
+      } else if (act === 'cancel') {
+        if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) return;
+        await updateOrderStatus(id, 'cancelled');
+        o.status = 'cancelled';
+        renderAdminDashboard();
+      } else if (act === 'voucher') {
+        openAdminVoucher(o);
+      } else if (act === 'reprint') {
+        printVoucher(o, o.order_items || []);
+        toast('Print dialog ဖွင့်ပါပြီ');
+      } else if (act === 'receipt') {
+        openAdminVoucher(o, true);
+      }
+    } catch (e) {
+      alert('မရပါ — ' + (e.message || ''));
+    }
+  });
+}
+
+/* ---------- Admin voucher modal (ဘောင်ချာ အောက်မှာ ပြေစာပုံ) ---------- */
+async function openAdminVoucher(o, scrollReceipt) {
+  const items = o.order_items || [];
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
+    '<div class="voucher">' + voucherPrintHTML(o, items) + '</div>' +
+    '<div class="receipt-section" id="receiptSection"><h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">ပြေစာပုံ ဖွင့်နေပါတယ်…</div></div>' +
+    '<div class="btn-row mt">' +
+      '<button class="btn btn-outline" id="mPrint">🖨️ Print ထုတ်မယ်</button>' +
+      '<button class="btn" id="mPng">⬇️ PNG</button>' +
+    '</div>');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#mPrint').addEventListener('click', async () => {
+    printVoucher(o, items);
+    if (!o.printed) {
+      try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+    }
+  });
+  $('#mPng').addEventListener('click', () => downloadVoucherPNG(o, items));
+  const sec = $('#receiptSection');
+  try {
+    if (o.receipt_url) {
+      const url = await receiptSignedUrl(o.receipt_url);
+      sec.innerHTML = url
+        ? '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><img src="' + url + '" alt="ပြေစာပုံ">'
+        : '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="alert warn">ပြေစာပုံ ဖွင့်လို့ မရပါ</div>';
+    } else {
+      sec.innerHTML = '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">' +
+        (o.receipt_via === 'upload' ? 'ပြေစာပုံ မတင်ထားပါ' : 'ဝယ်သူက ပြေစာကို Telegram / Viber ကနေ ပို့မယ်လို့ ရွေးထားပါတယ်') + '</div>';
+    }
+  } catch (e) {
+    sec.innerHTML = '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="alert err">ပြေစာပုံ ဖွင့်လို့ မရပါ</div>';
+  }
+  if (scrollReceipt) {
+    setTimeout(() => { const s = $('#receiptSection'); if (s) s.scrollIntoView({ behavior: 'smooth' }); }, 100);
+  }
+}
+
+/* ---------- Admin: Products ---------- */
+function renderAdminProducts() {
+  const body = $('#adminTabBody');
+  const list = adminProducts.slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  body.innerHTML =
+    '<div class="card"><div class="section-title">➕ ပစ္စည်း အသစ် ထည့်ရန်</div>' +
+      '<div class="field"><label>အမည် *</label><input id="npName" placeholder="ဥပမာ သီးစုံချဉ်ပေါင်း"></div>' +
+      '<div class="field"><label>အမျိုးအစား</label><select id="npCat"><option value="food">စားသောက်ကုန်</option><option value="nails">လက်သည်း</option><option value="lashes">မျက်တောင်</option></select></div>' +
+      '<div class="field"><label>ဈေးနှုန်း (ကျပ်) *</label><input id="npPrice" type="number" min="0" placeholder="17500"></div>' +
+      '<div class="field"><label>အလေးချိန် / ထုပ်</label><input id="npPack" placeholder="ဥပမာ ၁ ဗူး / ၁ ထုပ်"></div>' +
+      '<div class="field"><label>အသေးစိတ် (ပါဝင်တဲ့ ပစ္စည်းများ)</label><textarea id="npDetails" rows="2" placeholder="ဥပမာ မန်ကျည်း / သရက် / မရမ်း"></textarea></div>' +
+      '<div class="field"><label>ဓာတ်ပုံ URL (မရှိရင် ဗလာ ထားပါ)</label><input id="npImg" placeholder="https://…"></div>' +
+      '<button class="btn" id="npAdd">ပစ္စည်း ထည့်မယ်</button>' +
+    '</div>' +
+    '<div class="section-title">ပစ္စည်း စာရင်း (' + list.length + ' မျိုး)</div>' +
+    (list.length ? list.map((p, i) =>
+      '<div class="ap-card"><div class="ap-top">' +
+        '<span class="ap-num">' + (i + 1) + '</span>' +
+        (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="">' : '<span class="ap-ph">🥭</span>') +
+        '<div class="ap-info"><div class="ap-name">' + esc(p.name) + '</div>' +
+        '<div class="ap-det">' + esc(CAT_LABELS[p.category] || p.category) + (p.pack ? ' • ' + esc(p.pack) : '') + (p.details ? ' • ' + esc(p.details) : '') + '</div></div>' +
+      '</div>' +
+      '<div class="ap-bottom"><span class="ap-price">' + fmt(p.price) + ' ကျပ်</span>' +
+      '<span class="ap-btns">' +
+        '<button class="mini-btn" data-mv="-1" data-id="' + p.id + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+        '<button class="mini-btn" data-mv="1" data-id="' + p.id + '"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
+        '<button class="mini-btn danger" data-del="' + p.id + '">ဖျက်မယ်</button>' +
+      '</span></div></div>'
+    ).join('') : '<div class="muted">ပစ္စည်း မရှိသေးပါ</div>');
+
+  $('#npAdd').addEventListener('click', async () => {
+    const name = $('#npName').value.trim();
+    const price = parseInt($('#npPrice').value, 10);
+    if (!name || !price || price <= 0) { alert('အမည် + ဈေးနှုန်း မှန်အောင် ဖြည့်ပေးပါ'); return; }
+    try {
+      const maxOrder = Math.max(0, ...adminProducts.map(p => p.sort_order || 0));
+      await addProduct({
+        name, category: $('#npCat').value, price,
+        pack: $('#npPack').value.trim(), details: $('#npDetails').value.trim(),
+        image_url: $('#npImg').value.trim() || null, sort_order: maxOrder + 1
+      });
+      await refreshAdminData();
+      PRODUCTS = adminProducts.filter(p => p.active);
+      renderAdminDashboard();
+      toast('ပစ္စည်း ထည့်ပြီးပါပြီ ✅');
+    } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+  });
+  body.querySelectorAll('[data-del]').forEach(b =>
+    b.addEventListener('click', async () => {
+      if (!confirm('ဒီပစ္စည်းကို ဖျက်မလား?')) return;
+      try {
+        await deleteProduct(b.dataset.del);
+        await refreshAdminData();
+        PRODUCTS = adminProducts.filter(p => p.active);
+        renderAdminDashboard();
+      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+    }));
+  body.querySelectorAll('[data-mv]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const sorted = adminProducts.slice().sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0));
+      const idx = sorted.findIndex(p => p.id === b.dataset.id);
+      const j = idx + parseInt(b.dataset.mv, 10);
+      if (j < 0 || j >= sorted.length) return;
+      const tmp = sorted[idx].sort_order;
+      sorted[idx].sort_order = sorted[j].sort_order;
+      sorted[j].sort_order = tmp;
+      try {
+        await saveProductOrder(sorted.map(p => ({ id: p.id, sort_order: p.sort_order })));
+        await refreshAdminData();
+        PRODUCTS = adminProducts.filter(p => p.active);
+        renderAdminDashboard();
+      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+    }));
+}
+
+/* ---------- Admin: Settings ---------- */
+function renderAdminSettings() {
+  const body = $('#adminTabBody');
+  body.innerHTML =
+    '<div class="card"><div class="section-title">⚙️ ဆိုင် ဆက်တင်</div>' +
+      '<div class="field"><label>ဆိုင်အမည်</label><input id="stShop" value="' + esc(shopName()) + '"></div>' +
+      '<div class="field"><label>လက်ခံသူ အမည်</label><input id="stAcc" value="' + esc(accountName()) + '"></div>' +
+      '<div class="field"><label>KPay နံပါတ်</label><input id="stKpay" value="' + esc(kpayNumber()) + '"></div>' +
+      '<div class="field"><label>WavePay နံပါတ်</label><input id="stWave" value="' + esc(waveNumber()) + '"></div>' +
+      '<div class="field"><label>စရံ ပမာဏ (ကျပ်)</label><input id="stDep" type="number" value="' + depositAmount() + '"></div>' +
+      '<div class="field"><label>ကားဂိတ်ခ (ကျပ်)</label><input id="stGate" type="number" value="' + gateFee() + '"></div>' +
+      '<div class="field"><label>ဆိုင်ဖုန်း</label><input id="stPhone" value="' + esc(S('shop_phone') || '09690951338') + '"></div>' +
+      '<button class="btn" id="stSave">သိမ်းမယ်</button>' +
+      '<div id="stMsg"></div>' +
+    '</div>' +
+    '<div class="card"><div class="section-title">ℹ️ အစစ် build မှတ်ချက်</div>' +
+      '<div class="muted small" style="line-height:1.8">' +
+      '• Admin login က Supabase Auth နဲ့ လုပ်ပါတယ် (' + esc(ADMIN_EMAIL) + ')<br>' +
+      '• Telegram အသိပေးချက် — BotFather token ရမှ ထည့်ပေးမယ် (နောက်အဆင့်)<br>' +
+      '• Print က browser print dialog ကနေပဲ ရပါတယ် (Bluetooth printer ကို ဖုန်းနဲ့ pair ထားရမယ်)<br>' +
+      '• ပို့ခ ဇယား ပြင်ချင်ရင် Supabase → townships table မှာ ပြင်ပါ' +
+      '</div></div>';
+  $('#stSave').addEventListener('click', async () => {
+    try {
+      await saveSettings({
+        shop_name: $('#stShop').value.trim(),
+        account_name: $('#stAcc').value.trim(),
+        kpay_number: $('#stKpay').value.trim(),
+        wave_number: $('#stWave').value.trim(),
+        deposit_amount: $('#stDep').value.trim(),
+        bus_gate_fee: $('#stGate').value.trim(),
+        shop_phone: $('#stPhone').value.trim()
+      });
+      const s = await loadSettings();
+      SETTINGS = s;
+      $('#stMsg').innerHTML = '<div class="alert ok mt">သိမ်းပြီးပါပြီ ✅</div>';
+    } catch (e) {
+      $('#stMsg').innerHTML = '<div class="alert err mt">မရပါ — ' + esc(e.message || '') + '</div>';
+    }
+  });
+}

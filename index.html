@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Zuu Online Shop — အသီးစုံ အချဉ်ပေါင်း</title>
+<meta name="description" content="Zuu Online Shop — သီးစုံချဉ်ပေါင်း နဲ့ ဂျူးမြစ် မှာယူရန်။ KPay / WavePay နဲ့ စရံပေးပြီး မှာလို့ရပါတယ်။">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Sticky header + 3-step bar -->
+  <div class="sticky-top" id="stickyTop">
+    <header class="site-header">
+      <div class="header-inner">
+        <button class="logo-btn" id="logoBtn" aria-label="Zuu Online Shop">
+          <img src="logo-mark.jpg" alt="Zuu Online Shop logo">
+        </button>
+        <div class="shop-name">
+          <h1>Zuu Online Shop</h1>
+          <p>အသီးစုံ အချဉ်ပေါင်း • ရန်ကုန်မြို့တွင်း ပို့ပေးပါတယ်</p>
+        </div>
+        <button class="account-btn" id="accountBtn"><span class="ic">👤</span><span id="accountBtnText">အကောင့်</span></button>
+      </div>
+    </header>
+    <div class="steps-bar" id="stepsBar">
+      <div class="steps-inner">
+        <div class="step-pill" id="stepPill1">၁ ပစ္စည်း ရွေး</div>
+        <div class="step-pill" id="stepPill2">၂ အော်ဒါတင်</div>
+        <div class="step-pill" id="stepPill3">၃ ဘောင်ချာ</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App views render here -->
+  <main id="app"></main>
+
+  <!-- Footer -->
+  <footer class="site-footer" id="siteFooter">
+    <img class="logo-full" src="logo.jpg" alt="ZUU ZUU — အသီးစုံ BKK အချဉ်ပေါင်း">
+    <div><b>Zuu Online Shop</b> • အသီးစုံ အချဉ်ပေါင်း</div>
+    <div>ဆိုင်ဖုန်း: 09 690951338</div>
+    <div style="margin-top:8px">
+      <a href="#" id="termsFooterLink">စည်းကမ်းသတ်မှတ်ချက်များ</a>
+    </div>
+    <div class="small" style="margin-top:6px">© 2026 Zuu Online Shop</div>
+  </footer>
+
+  <!-- Modal / sheet -->
+  <div id="modalRoot"></div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 80mm print area (print လုပ်ချိန်မှ ဖြည့်) -->
+  <div id="print-area"></div>
+
+  <script src="supabase.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
