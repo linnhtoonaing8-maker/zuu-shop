@@ -625,12 +625,10 @@ function renderVoucher() {
     timelineHTML(o.status) +
     '<div class="alert ok" style="margin-top:10px">ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ် — Order နံပါတ် <b>' + esc(o.order_no) + '</b> ကို မှတ်ထားပေးပါ</div>' +
     '<div class="btn-row mt">' +
-      '<button class="btn btn-outline" id="printBtn">🖨️ Print ထုတ်မယ်</button>' +
       '<button class="btn" id="pngBtn">⬇️ ဘောင်ချာ သိမ်းမယ် (PNG)</button>' +
     '</div>' +
     '<button class="btn btn-ghost mt" id="againBtn">နောက်ထပ် မှာမယ်</button>' +
     '</div>';
-  $('#printBtn').addEventListener('click', () => printVoucher(o, lastOrderItems));
   $('#pngBtn').addEventListener('click', () => downloadVoucherPNG(o, lastOrderItems));
   $('#againBtn').addEventListener('click', () => { step = 1; category = 'food'; render(); });
 }
