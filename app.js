@@ -660,25 +660,29 @@ function printVoucher(o, items) {
 }
 
 /* ---------- Voucher PNG ---------- */
-function downloadVoucherPNG(o, items) {
-  const c = document.createElement('canvas');
-  const W = 640, lineH = 34, top = 30;
+/* Draw the voucher on a canvas. W=640 is the PNG size; W=576 is the
+   80mm thermal width (576 dots at 203dpi). Sizes scale with W/640 so the
+   PNG output at 640 is exactly the same as before. */
+function drawVoucherCanvas(o, items, W) {
+  const s = W / 640;
+  const lineH = Math.round(34 * s), top = Math.round(30 * s), pad = Math.round(30 * s);
   const rows = 14 + items.length;
-  c.width = W; c.height = top + rows * lineH + 70;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = top + rows * lineH + Math.round(70 * s);
   const x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
-  x.fillStyle = '#15803D'; x.font = '800 30px "Noto Sans Myanmar", sans-serif';
-  x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + 10);
-  x.fillStyle = '#6B7280'; x.font = '400 18px "Noto Sans Myanmar", sans-serif';
-  x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + 42);
-  x.fillStyle = '#111'; x.font = '800 26px "Noto Sans Myanmar", sans-serif';
-  x.fillText(o.order_no, W / 2, top + 84);
-  x.textAlign = 'left'; x.font = '400 20px "Noto Sans Myanmar", sans-serif';
-  let y = top + 130;
+  x.fillStyle = '#15803D'; x.font = '800 ' + Math.round(30 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + Math.round(10 * s));
+  x.fillStyle = '#6B7280'; x.font = '400 ' + Math.round(18 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + Math.round(42 * s));
+  x.fillStyle = '#111'; x.font = '800 ' + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillText(o.order_no, W / 2, top + Math.round(84 * s));
+  x.textAlign = 'left'; x.font = '400 ' + Math.round(20 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  let y = top + Math.round(130 * s);
   const row = (a, b, bold) => {
-    x.font = (bold ? '800 ' : '400 ') + '20px "Noto Sans Myanmar", sans-serif';
-    x.fillText(a, 30, y);
-    x.textAlign = 'right'; x.fillText(b, W - 30, y); x.textAlign = 'left';
+    x.font = (bold ? '800 ' : '400 ') + Math.round(20 * s) + 'px "Noto Sans Myanmar", sans-serif';
+    x.fillText(a, pad, y);
+    x.textAlign = 'right'; x.fillText(b, W - pad, y); x.textAlign = 'left';
     y += lineH;
   };
   row('အမည်', o.customer_name);
@@ -686,21 +690,162 @@ function downloadVoucherPNG(o, items) {
   row('မြို့နယ်', o.township);
   row('ငွေရှင်းနည်း', PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method);
   row('မှာယူချိန်', fmtDate(o.created_at));
-  y += 6; x.font = '800 21px "Noto Sans Myanmar", sans-serif';
-  x.fillText('မှာယူသည့်အမျိုးအစား', 30, y); y += lineH;
+  y += Math.round(6 * s); x.font = '800 ' + Math.round(21 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillText('မှာယူသည့်အမျိုးအစား', pad, y); y += lineH;
   items.forEach(it => row(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်'));
-  y += 4;
-  x.strokeStyle = '#999'; x.beginPath(); x.moveTo(30, y); x.lineTo(W - 30, y); x.stroke(); y += lineH;
+  y += Math.round(4 * s);
+  x.strokeStyle = '#999'; x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke(); y += lineH;
   row('ပစ္စည်းဖိုး', fmt(o.product_total) + ' ကျပ်');
   row('ပို့ခ', fmt(o.delivery_fee) + ' ကျပ်');
   row('စုစုပေါင်း', fmt(o.total) + ' ကျပ်', true);
   row('စရံ ပေးထား', fmt(o.paid_amount) + ' ကျပ်');
   row('ကျန်ငွေ', fmt(o.remaining) + ' ကျပ်', true);
+  return c;
+}
+
+function downloadVoucherPNG(o, items) {
+  const c = drawVoucherCanvas(o, items, 640);
   const a = document.createElement('a');
   a.download = o.order_no + '.png';
   a.href = c.toDataURL('image/png');
   a.click();
   toast('ဘောင်ချာ PNG သိမ်းပြီးပါပြီ');
+}
+
+/* ============================================================
+   NATIVE BLUETOOTH PRINT — Android app only (ZM04 thermal printer)
+   Browser မှာ window.print() ပဲ သုံးတယ် (အောက်က printVoucherSmart ကြည့်)။
+   Printer က မြန်မာ font မပါလို့ စာကို ESC/POS text အနေနဲ့ မပို့ဘဲ
+   ဘောင်ချာကို ပုံအနေနဲ့ (raster) ပို့တယ်။
+   ============================================================ */
+function isNativeApp() {
+  try {
+    return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  } catch (e) { return false; }
+}
+function btPrinter() {
+  try {
+    const cap = window.Capacitor;
+    if (!cap) return null;
+    if (cap.Plugins && cap.Plugins.BtPrinter) return cap.Plugins.BtPrinter;
+    if (cap.registerPlugin) return cap.registerPlugin('BtPrinter');
+    return null;
+  } catch (e) { return null; }
+}
+const BT_ADDR_KEY = 'zuu_bt_printer';
+
+function bytesToBase64(u8) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) {
+    s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  }
+  return btoa(s);
+}
+
+/* Pure helper: RGBA pixels (W x H) -> ESC/POS raster bytes.
+   GS v 0 (1D 76 30 00), W/8 bytes/row, chunked. Ends with ESC d 4 (feed).
+   Threshold 160: black text, green title and grey subtitle all print;
+   white background stays blank. */
+function escPosRasterFromImageData(W, H, d) {
+  const rowBytes = W / 8;
+  const bytes = [];
+  const push = (...bs) => { for (const b of bs) bytes.push(b & 0xff); };
+  push(0x1B, 0x40); // ESC @ — initialise printer
+  const CHUNK = 100; // rows per raster command
+  for (let y0 = 0; y0 < H; y0 += CHUNK) {
+    const rows = Math.min(CHUNK, H - y0);
+    push(0x1D, 0x76, 0x30, 0x00, rowBytes & 0xff, (rowBytes >> 8) & 0xff, rows & 0xff, (rows >> 8) & 0xff);
+    for (let y = y0; y < y0 + rows; y++) {
+      for (let bx = 0; bx < rowBytes; bx++) {
+        let b = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const px = bx * 8 + bit;
+          const i = (y * W + px) * 4;
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          if (lum < 160) b |= (0x80 >> bit);
+        }
+        bytes.push(b);
+      }
+    }
+  }
+  push(0x1B, 0x64, 0x04); // ESC d 4 — feed 4 lines
+  return new Uint8Array(bytes);
+}
+
+/* Voucher canvas (576 dots wide) -> ESC/POS raster bytes. */
+function voucherEscPosBytes(o, items) {
+  const c = drawVoucherCanvas(o, items, 576);
+  const x = c.getContext('2d');
+  const img = x.getImageData(0, 0, c.width, c.height);
+  return escPosRasterFromImageData(c.width, c.height, img.data);
+}
+
+async function waitFonts() {
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]);
+    }
+  } catch (e) {}
+}
+
+function pickBtDevice(devs) {
+  return new Promise((resolve) => {
+    const html = '<button class="modal-close" id="mClose">✕</button><h3>🖨️ Printer ရွေးပါ</h3>' +
+      '<p class="muted small">Bluetooth ချိတ်ထားတဲ့ ZM04 ကို ရွေးပေးပါ။ တစ်ခါရွေးပြီးရင် မှတ်ထားမယ်။</p>' +
+      devs.map(d => '<button class="btn btn-outline mt" data-bt="' + esc(d.address) + '" style="width:100%;text-align:left">' + esc(d.name || d.address) + '<br><span class="muted small">' + esc(d.address) + '</span></button>').join('') +
+      '<button class="btn btn-ghost mt" id="btCancel">မလုပ်တော့ဘူး</button>';
+    openModal(html);
+    const done = (addr) => { closeModal(); resolve(addr); };
+    $('#mClose').addEventListener('click', () => done(null));
+    $('#btCancel').addEventListener('click', () => done(null));
+    document.querySelectorAll('[data-bt]').forEach(btn => {
+      btn.addEventListener('click', () => done(btn.getAttribute('data-bt')));
+    });
+  });
+}
+
+async function ensureBtConnected() {
+  const P = btPrinter();
+  if (!P) throw new Error('Bluetooth plugin မရှိပါ — App ကနေ ဖွင့်ပေးပါ');
+  try {
+    const st = await P.isConnected();
+    if (st && st.connected) return;
+  } catch (e) {}
+  const saved = (localStorage.getItem(BT_ADDR_KEY) || '').trim();
+  if (saved) {
+    try { await P.connect({ address: saved }); return; } catch (e) {}
+  }
+  const res = await P.listPaired();
+  const devs = (res && res.devices) || [];
+  if (!devs.length) throw new Error('Pair လုပ်ထားတဲ့ printer မရှိပါ — Settings → Bluetooth မှာ ZM04 ကို pair လုပ်ပေးပါ');
+  const addr = await pickBtDevice(devs);
+  if (!addr) throw new Error('Printer မရွေးပါ');
+  await P.connect({ address: addr });
+  localStorage.setItem(BT_ADDR_KEY, addr);
+}
+
+async function printVoucherNative(o, items) {
+  try {
+    toast('Printer ချိတ်နေပါတယ်…');
+    await ensureBtConnected();
+    await waitFonts();
+    const P = btPrinter();
+    const bytes = voucherEscPosBytes(o, items);
+    await P.write({ data: bytesToBase64(bytes) });
+    toast('Print ပြီးပါပြီ ✓');
+    return true;
+  } catch (e) {
+    toast('Print မရပါ — ' + (e && e.message ? e.message : 'Printer ချိတ်လို့ မရပါ'));
+    return false;
+  }
+}
+
+/* Print router: native app -> Bluetooth (ZM04), browser -> window.print(). */
+async function printVoucherSmart(o, items) {
+  if (isNativeApp()) return await printVoucherNative(o, items);
+  printVoucher(o, items);
+  return true;
 }
 
 /* ============================================================
@@ -936,8 +1081,8 @@ function bindOrderAction(btn) {
       } else if (act === 'voucher') {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
-        printVoucher(o, o.order_items || []);
-        toast('Print dialog ဖွင့်ပါပြီ');
+        await printVoucherSmart(o, o.order_items || []);
+        if (!isNativeApp()) toast('Print dialog ဖွင့်ပါပြီ');
       } else if (act === 'receipt') {
         openAdminVoucher(o, true);
       }
@@ -959,8 +1104,8 @@ async function openAdminVoucher(o, scrollReceipt) {
     '</div>');
   $('#mClose').addEventListener('click', closeModal);
   $('#mPrint').addEventListener('click', async () => {
-    printVoucher(o, items);
-    if (!o.printed) {
+    const ok = await printVoucherSmart(o, items);
+    if (ok && !o.printed) {
       try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
     }
   });
