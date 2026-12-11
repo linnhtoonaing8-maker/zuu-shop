@@ -305,7 +305,7 @@ function renderProducts() {
     catBody +
     '<div class="card mt"><div class="section-title">🔍 အော်ဒါ အခြေအနေ စစ်ရန်</div>' +
       '<div class="muted" style="margin-bottom:10px">Order နံပါတ် + ဖုန်းနံပါတ် နဲ့ စစ်လို့ရပါတယ်</div>' +
-      '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-9042" autocomplete="off"></div>' +
+      '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-123456" autocomplete="off"></div>' +
       '<div class="field"><label>ဖုန်းနံပါတ်</label><input id="trackPhone" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="off"></div>' +
       '<button class="btn" id="trackBtn">အခြေအနေ စစ်မယ်</button>' +
       '<div id="trackOut"></div>' +
@@ -392,7 +392,7 @@ async function doTrack() {
   try {
     const o = await trackOrder(no, ph);
     if (!o) {
-      out.innerHTML = '<div class="alert err mt">အော်ဒါ မတွေ့ပါ — Order နံပါတ် + ဖုန်း မှန်/မမှန် ပြန်စစ်ပေးပါ<br><span class="small">ဥပမာ: ZUU-9042</span></div>';
+      out.innerHTML = '<div class="alert err mt">အော်ဒါ မတွေ့ပါ — Order နံပါတ် + ဖုန်း မှန်/မမှန် ပြန်စစ်ပေးပါ<br><span class="small">ဥပမာ: ZUU-123456</span></div>';
       return;
     }
     const items = o.order_items || [];

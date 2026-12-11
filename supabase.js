@@ -25,10 +25,10 @@ function normPhone(p) {
 }
 
 /* ---------------- Order နံပါတ် ထုတ် ----------------
-   ZUU- + ဂဏန်း ၄ လုံး။ ထပ်နေရင် ပြန်ထုတ်တယ်။ */
+   ZUU- + ဂဏန်း ၆ လုံး (100000–999999 = ၉၀၀,၀၀၀ ခု)။ ထပ်နေရင် ပြန်ထုတ်တယ်။ */
 async function genOrderNo() {
   for (let i = 0; i < 10; i++) {
-    const no = 'ZUU-' + String(Math.floor(1000 + Math.random() * 9000));
+    const no = 'ZUU-' + String(Math.floor(100000 + Math.random() * 900000));
     const { data, error } = await sb
       .from('orders').select('id').eq('order_no', no).maybeSingle();
     if (error) throw error;
@@ -90,12 +90,15 @@ async function receiptSignedUrl(path) {
 
 /* ---------------- အော်ဒါ တင် (guest checkout) ---------------- */
 async function createOrder(order, items, receiptFile) {
-  const orderNo = await genOrderNo();
+  let orderNo = await genOrderNo();
   let receiptPath = null;
   if (receiptFile) {
     receiptPath = await uploadReceipt(receiptFile, orderNo);
   }
-  const { data, error } = await sb.from('orders').insert({
+  // နံပါတ် ထပ်မိရင် (unique violation 23505) နံပါတ်အသစ်နဲ့ သူ့ဘာသာ ပြန်ကြိုးစားမယ် (၅ ခါ ထိ) —
+  // ဝယ်သူ ဘာမှ မသိလိုက်ဘူး၊ ခလုတ် ထပ်နှိပ်စရာ မလိုဘူး။ တခြား error ဆို ချက်ချင်း throw မယ်။
+  // (receiptFile က အခု checkout မှာ null ပဲ — transfer details သုံးထားလို့။)
+  const orderRow = {
     order_no: orderNo,
     customer_name: order.customer_name,
     customer_phone: normPhone(order.customer_phone),
@@ -115,8 +118,16 @@ async function createOrder(order, items, receiptFile) {
     sender_name: order.sender_name || null,
     txn_last6: order.txn_last6 || null,
     bus_gate: order.bus_gate || ''
-  }).select('id, order_no').single();
-  if (error) throw error;
+  };
+  let data = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    orderRow.order_no = orderNo;
+    const { data: d, error } = await sb.from('orders').insert(orderRow).select('id, order_no').single();
+    if (!error) { data = d; break; }
+    const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
+    if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
+    throw error;
+  }
 
   if (items && items.length) {
     const rows = items.map(it => ({
