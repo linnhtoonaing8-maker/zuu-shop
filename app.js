@@ -14,6 +14,15 @@ const TERMS = [
   '❌ ပစ္စည်းမစစ်ဘဲ ကျန်ပါက တာဝန်မယူပါ'
 ];
 
+/* ---------- ကိုယ်ရေးကိုယ်တာ မူဝါဒ (Privacy Policy) ---------- */
+const PRIVACY = [
+  'ဘယ် အချက်အလက် ယူလဲ — နာမည်, ဖုန်းနံပါတ်, လိပ်စာ, မှာယူတဲ့ ပစ္စည်း နဲ့ ငွေလွှဲ ပြေစာပုံ ကို ယူပါတယ်။',
+  'ဘာလို့ ယူလဲ — အော်ဒါ အတည်ပြုဖို့ နဲ့ ပစ္စည်း ပို့ဖို့ ပဲ သုံးပါတယ်။ တခြား ကိစ္စ အတွက် မသုံးပါဘူး။',
+  'ဘယ်သူ မြင်လဲ — ဆိုင်ရှင် (Admin) ပဲ မြင်နိုင်ပါတယ်။ တခြားသူကို မပေး၊ မရောင်းပါဘူး။',
+  'ဘယ်လောက် သိမ်းလဲ — အော်ဒါ မှတ်တမ်း အဖြစ် သိမ်းထားပါတယ်။ ဖျက်ချင်ရင် ဆိုင်ကို ဆက်သွယ်ပါ။',
+  'ဆက်သွယ်ရန် — ဖုန်း 09 690951338 • Telegram @zuuzuu123455'
+];
+
 const CAT_LABELS = { food: 'စားသောက်ကုန်', nails: 'လက်သည်း', lashes: 'မျက်တောင်' };
 const STATUS_LABELS = {
   pending: 'စောင့်နေသည်', confirmed: 'အတည်ပြု', preparing: 'ပြင်ဆင်နေသည်',
@@ -177,6 +186,7 @@ async function init() {
 
   $('#accountBtn').addEventListener('click', openAccountSheet);
   $('#termsFooterLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
+  $('#privacyFooterLink').addEventListener('click', e => { e.preventDefault(); openPrivacyModal(); });
 
   route = isAdminHash() ? 'admin' : 'customer';
   adminUser = await getAdminUser().catch(() => null);
@@ -901,6 +911,14 @@ function closeModal() { $('#modalRoot').innerHTML = ''; }
 function openTermsModal() {
   openModal('<button class="modal-close" id="mClose">✕</button><h3>စည်းကမ်းသတ်မှတ်ချက်များ</h3>' +
     TERMS.map((t, i) => '<p style="margin-bottom:12px"><b>' + (i + 1) + '.</b> ' + esc(t) + '</p>').join('') +
+    '<button class="btn mt" id="mOk">ပိတ်မယ်</button>');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#mOk').addEventListener('click', closeModal);
+}
+
+function openPrivacyModal() {
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>ကိုယ်ရေးကိုယ်တာ မူဝါဒ</h3>' +
+    PRIVACY.map((t, i) => '<p style="margin-bottom:12px"><b>' + (i + 1) + '.</b> ' + esc(t) + '</p>').join('') +
     '<button class="btn mt" id="mOk">ပိတ်မယ်</button>');
   $('#mClose').addEventListener('click', closeModal);
   $('#mOk').addEventListener('click', closeModal);
