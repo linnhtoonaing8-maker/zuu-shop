@@ -878,9 +878,13 @@ async function printVoucherNative(o, items) {
   }
 }
 
-/* Print router: native app -> Bluetooth (ZM04), browser -> window.print(). */
+/* Print router: native app -> Bluetooth (ZM04), browser -> Share to printer
+   app (Easy Thermal Print) if supported, else window.print().
+   (Bluetooth printer က system printer မဟုတ်လို့ window.print() မှာ
+   Save as PDF ပဲ ပေါ်တယ် — Share နဲ့မှ printer app ကို ရောက်တယ်။) */
 async function printVoucherSmart(o, items) {
   if (isNativeApp()) return await printVoucherNative(o, items);
+  if (canShareFiles()) return await shareVoucherPNG(o, items);
   printVoucher(o, items);
   return true;
 }
@@ -1119,7 +1123,6 @@ function bindOrderAction(btn) {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
         await printVoucherSmart(o, o.order_items || []);
-        if (!isNativeApp()) toast('Print dialog ဖွင့်ပါပြီ');
       } else if (act === 'receipt') {
         openAdminVoucher(o, true);
       }
@@ -1135,7 +1138,6 @@ async function openAdminVoucher(o, scrollReceipt) {
   openModal('<button class="modal-close" id="mClose">✕</button><h3>ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
     '<div class="voucher">' + voucherPrintHTML(o, items) + '</div>' +
     '<div class="receipt-section" id="receiptSection"><h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">ပြေစာပုံ ဖွင့်နေပါတယ်…</div></div>' +
-    (canShareFiles() ? '<div class="btn-row mt"><button class="btn" id="mShare">📤 Printer app ကို ပို့မယ်</button></div>' : '') +
     '<div class="btn-row mt">' +
       '<button class="btn btn-outline" id="mPrint">🖨️ Print ထုတ်မယ်</button>' +
       '<button class="btn" id="mPng">⬇️ PNG</button>' +
@@ -1143,13 +1145,6 @@ async function openAdminVoucher(o, scrollReceipt) {
   $('#mClose').addEventListener('click', closeModal);
   $('#mPrint').addEventListener('click', async () => {
     const ok = await printVoucherSmart(o, items);
-    if (ok && !o.printed) {
-      try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
-    }
-  });
-  const mShare = $('#mShare');
-  if (mShare) mShare.addEventListener('click', async () => {
-    const ok = await shareVoucherPNG(o, items);
     if (ok && !o.printed) {
       try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
     }
