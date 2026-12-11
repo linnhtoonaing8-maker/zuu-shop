@@ -430,3 +430,12 @@ a { color: var(--green); }
   #print-area .v-row, #print-area .v-item { font-size: 12px; }
 }
 @page { size: 80mm auto; margin: 4mm; }
+
+/* ---------- Loading (ပစ္စည်း တင်နေတုန်း) ---------- */
+.loading-wrap { padding: 64px 20px 72px; text-align: center; }
+.spinner { width: 44px; height: 44px; margin: 0 auto 16px; border-radius: 50%;
+  border: 5px solid #dcfce7; border-top-color: var(--green);
+  animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-title { font-weight: 700; font-size: 16px; }
+.loading-sub { font-size: 13px; color: var(--muted); margin-top: 6px; }

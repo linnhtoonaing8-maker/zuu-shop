@@ -195,23 +195,59 @@ async function init() {
   $('#privacyFooterLink').addEventListener('click', e => { e.preventDefault(); openPrivacyModal(); });
 
   route = isAdminHash() ? 'admin' : 'customer';
+  // အရင် ဝင်ဖူးတဲ့ ဝယ်သူ — သိမ်းထားတဲ့ ပစ္စည်းစာရင်း အရင်ပြ၊ နောက်မှ အသစ် ပြန်ယူ
+  const cached = route === 'customer' ? readCache() : null;
+  if (cached) {
+    PRODUCTS = cached.products; TOWNSHIPS = cached.townships; SETTINGS = cached.settings;
+    render();
+  }
   adminUser = await getAdminUser().catch(() => null);
-  await loadData();
-  render();
+  await loadData(!!cached);
+  if (cached) {
+    // checkout ရောက်နေရင် form မပျက်အောင် ပြန်မဆွဲဘူး — data ပဲ အသစ်ဖြစ်သွားမယ်
+    if (route === 'customer' && step === 1) { renderProducts(); renderCartBar(); }
+  } else {
+    render();
+  }
 }
 
-async function loadData() {
-  DATA_ERROR = '';
+/* ---------- ပစ္စည်းစာရင်း cache (ဒုတိယအကြိမ် ဝင်ရင် ချက်ချင်းပေါ်အောင်) ---------- */
+const CACHE_KEY = 'zuu-shop-cache-v1';
+function saveCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      at: Date.now(), products: PRODUCTS, townships: TOWNSHIPS, settings: SETTINGS
+    }));
+  } catch (e) { /* သိမ်းမရလည်း ဆိုင်အလုပ် မထိခိုက်ဘူး */ }
+}
+function readCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (!c || !Array.isArray(c.products) || !c.products.length) return null;
+    if (!Array.isArray(c.townships) || !c.settings) return null;
+    if (Date.now() - c.at > 24 * 60 * 60 * 1000) return null;  // ၁ ရက်ထက် ကြာရင် မသုံးဘူး
+    return c;
+  } catch (e) { return null; }
+}
+
+async function loadData(silent) {
   try {
     const [p, t, s] = await Promise.all([loadProducts(), loadTownships(), loadSettings()]);
     PRODUCTS = p; TOWNSHIPS = t; SETTINGS = s;
     if (!PRODUCTS.length && !TOWNSHIPS.length) {
-      DATA_ERROR = 'Supabase မှာ ပစ္စည်း/ပို့ခ စာရင်း မတွေ့သေးပါ။ schema.sql ကို Supabase SQL Editor မှာ run ပေးပါ။';
+      DATA_ERROR = silent ? '' :
+        'Supabase မှာ ပစ္စည်း/ပို့ခ စာရင်း မတွေ့သေးပါ။ schema.sql ကို Supabase SQL Editor မှာ run ပေးပါ။';
+    } else {
+      DATA_ERROR = '';
+      saveCache();
     }
   } catch (e) {
     console.error(e);
-    DATA_ERROR = 'Supabase ချိတ်ဆက်မှု မရပါ — ' + (e.message || 'schema.sql run ပြီးပြီလား စစ်ပေးပါ') +
-      '။ အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ကြည့်ပါ။';
+    // cache ပြထားပြီးသားဆိုရင် error မပြဘူး — သိမ်းထားတာနဲ့ ဆက်သုံးလို့ရတယ်
+    if (!silent) {
+      DATA_ERROR = 'Supabase ချိတ်ဆက်မှု မရပါ — ' + (e.message || 'schema.sql run ပြီးပြီလား စစ်ပေးပါ') +
+        '။ အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ကြည့်ပါ။';
+    }
   }
 }
 
