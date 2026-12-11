@@ -176,7 +176,7 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   // Supabase library (CDN) load မရရင် ရှင်းရှင်း ပြမယ်
   if (typeof sb === 'undefined' || typeof loadProducts !== 'function') {
-    DATA_ERROR = 'Supabase library load မရပါ — အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ပေးပါ။';
+    DATA_ERROR = 'အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ပေးပါ။';
     route = isAdminHash() ? 'admin' : 'customer';
     render();
     return;
@@ -244,7 +244,7 @@ async function loadData(silent) {
     PRODUCTS = p; TOWNSHIPS = t; SETTINGS = s;
     if (!PRODUCTS.length && !TOWNSHIPS.length) {
       DATA_ERROR = silent ? '' :
-        'Supabase မှာ ပစ္စည်း/ပို့ခ စာရင်း မတွေ့သေးပါ။ schema.sql ကို Supabase SQL Editor မှာ run ပေးပါ။';
+        'ပစ္စည်းစာရင်း တင်လို့ မရသေးပါ — ခဏနေမှ ပြန်ဖွင့်ပေးပါ။';
     } else {
       DATA_ERROR = '';
       saveCache();
@@ -253,8 +253,7 @@ async function loadData(silent) {
     console.error(e);
     // cache ပြထားပြီးသားဆိုရင် error မပြဘူး — သိမ်းထားတာနဲ့ ဆက်သုံးလို့ရတယ်
     if (!silent) {
-      DATA_ERROR = 'Supabase ချိတ်ဆက်မှု မရပါ — ' + (e.message || 'schema.sql run ပြီးပြီလား စစ်ပေးပါ') +
-        '။ အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ကြည့်ပါ။';
+      DATA_ERROR = 'ချိတ်ဆက်မှု မရပါ — အင်တာနက် စစ်ပြီး ပြန်ဖွင့်ပေးပါ။';
     }
   }
 }

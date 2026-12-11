@@ -107,10 +107,8 @@ async function createOrder(order, items, receiptFile) {
     if (!error) return orderNo;
     const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
     if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
-    // function မရှိသေးရင် (SQL မ� run ရသေး) အဟောင်းနည်းနဲ့ တင်မယ်
-    if (error.code === 'PGRST202' || error.code === '42883' ||
-        /could not find the function/i.test(error.message || '')) {
-      return createOrderDirect(order, items, orderNo);
+    if (/TOO_MANY_ORDERS/.test(error.message || '')) {
+      throw new Error('အော်ဒါ အများကြီး တင်ထားပြီးပါပြီ — ခဏနေမှ ထပ်ကြိုးစားပေးပါ');
     }
     if (/PRODUCT_UNAVAILABLE/.test(error.message || '')) {
       throw new Error('ရွေးထားတဲ့ ပစ္စည်း ကုန်သွားပါပြီ — page ကို refresh လုပ်ပြီး ပြန်ရွေးပေးပါ');
@@ -120,52 +118,6 @@ async function createOrder(order, items, receiptFile) {
   throw new Error('အော်ဒါ တင်မရပါ — ထပ်ကြိုးစားပေးပါ');
 }
 
-// အဟောင်းနည်း (create-order.sql run ပြီးရင် ဒီ function ဖြုတ်မယ်)
-async function createOrderDirect(order, items, orderNo) {
-  const orderRow = {
-    id: crypto.randomUUID(),
-    order_no: orderNo,
-    customer_name: order.customer_name,
-    customer_phone: normPhone(order.customer_phone),
-    township: order.township,
-    address: order.address,
-    payment_method: order.payment_method,
-    product_total: order.product_total,
-    delivery_fee: order.delivery_fee,
-    total: order.total,
-    paid_amount: order.paid_amount,
-    remaining: order.remaining,
-    status: 'pending',
-    receipt_url: null,
-    receipt_via: order.receipt_via || 'transfer',
-    transfer_type: order.transfer_type || null,
-    transfer_amount: order.transfer_amount || null,
-    sender_name: order.sender_name || null,
-    txn_last6: order.txn_last6 || null,
-    bus_gate: order.bus_gate || ''
-  };
-  for (let attempt = 0; attempt < 5; attempt++) {
-    orderRow.order_no = orderNo;
-    const { error } = await sb.from('orders').insert(orderRow);
-    if (!error) break;
-    const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
-    if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
-    throw error;
-  }
-  if (items && items.length) {
-    const rows = items.map(it => ({
-      order_id: orderRow.id,
-      product_id: it.product_id || null,
-      product_name: it.product_name,
-      category: it.category || 'food',
-      price: it.price,
-      qty: it.qty
-    }));
-    const { error: e2 } = await sb.from('order_items').insert(rows);
-    if (e2) throw e2;
-  }
-  return orderNo;
-}
 
 /* ---------------- အော်ဒါ ပြန်ရှာ (order_no + phone) ---------------- */
 async function trackOrder(orderNo, phone) {
