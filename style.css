@@ -471,3 +471,22 @@ a { color: var(--green); }
 .best-bar { height: 8px; background: var(--green-pale); border-radius: 999px; overflow: hidden; }
 .best-fill { height: 100%; background: var(--green); border-radius: 999px; }
 .best-fill.gold { background: #eab308; }
+
+/* ---------- လျော့ဈေး % ---------- */
+.p-price-row { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.p-price-new { font-size: 17px; font-weight: 800; color: var(--green); }
+.p-price-old { color: #9ca3af; text-decoration: line-through; font-size: 13px; }
+.disc-pill { background: #dc2626; color: #fff; font-weight: 800; font-size: 12px;
+  padding: 3px 9px; border-radius: 999px; box-shadow: 0 2px 6px rgba(220,38,38,.35); }
+.save-box { margin-top: 7px; background: #fef2f2; border: 1px dashed #fca5a5; color: #b91c1c;
+  font-weight: 800; font-size: 12.5px; text-align: center; padding: 5px 4px; border-radius: 9px; }
+.pcard.sold-out .p-price-new { color: var(--muted); }
+.disc-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--line); }
+.disc-row label { font-weight: 700; font-size: 14px; }
+.disc-in { width: 62px; padding: 7px; border: 1.5px solid var(--line); border-radius: 9px;
+  font-size: 15px; text-align: center; font-weight: 800; }
+.disc-pct { font-weight: 800; }
+.disc-arrow { color: var(--muted); font-size: 13px; }
+.disc-preview { color: #b91c1c; font-weight: 800; font-size: 14px; }
+.disc-save { margin-left: auto; }

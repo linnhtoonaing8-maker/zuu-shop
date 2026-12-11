@@ -125,7 +125,12 @@ function cartEntries() {
   }).filter(Boolean);
 }
 function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
-function productTotal() { return cartEntries().reduce((a, e) => a + e.qty * e.p.price, 0); }
+// လျော့ဈေး % ရှိရင် လျော့ပြီးဈေး (အတိအကျ၊ မဝိုင်းဘူး)
+function effPrice(p) {
+  const d = p.discount_percent || 0;
+  return d > 0 ? Math.round(p.price * (100 - d) / 100) : p.price;
+}
+function productTotal() { return cartEntries().reduce((a, e) => a + e.qty * effPrice(e.p), 0); }
 function setQty(id, qty) {
   // ကုန်သွားတဲ့ ပစ္စည်း ထပ်ထည့်လို့ မရဘူး
   const p0 = PRODUCTS.find(x => x.id === id);
@@ -370,6 +375,16 @@ function productPhotoHTML(p) {
   return '<div class="p-photo ph"><span class="emoji">🥭</span><span class="ph-text">ဓာတ်ပုံ မကြာမီ</span></div>';
 }
 
+function priceHTML(p) {
+  const d = p.discount_percent || 0;
+  if (!(d > 0)) return '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>';
+  const now = effPrice(p);
+  return '<div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
+    '<span class="p-price-old">' + fmt(p.price) + '</span>' +
+    '<span class="disc-pill">-' + d + '%</span></div>' +
+    '<div class="save-box">🎉 ' + fmt(p.price - now) + ' ကျပ် သက်သာတယ်</div>';
+}
+
 function productCardHTML(p) {
   const soldOut = p.in_stock === false;
   const qty = soldOut ? 0 : (cart[p.id] || 0);
@@ -384,13 +399,13 @@ function productCardHTML(p) {
         ? '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' +
           (detailsOpen[p.id] ? '<div class="p-details">' + esc(det) + '</div>' : '')
         : '') +
-      '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>' +
+      priceHTML(p) +
       '<div class="stepper">' +
         '<button data-dec="' + p.id + '"' + (qty === 0 || soldOut ? ' disabled' : '') + '>−</button>' +
         '<span class="qty">' + qty + '</span>' +
         '<button data-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
       '</div>' +
-      '<div class="p-line-total"' + (qty === 0 ? ' style="visibility:hidden"' : '') + '><span>စုစုပေါင်း</span>' + fmt(p.price * qty) + ' ကျပ်</div>' +
+      '<div class="p-line-total"' + (qty === 0 ? ' style="visibility:hidden"' : '') + '><span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်</div>' +
     '</div></div>';
 }
 
@@ -417,7 +432,7 @@ function updateCardQty(card, id) {
   const lt = card.querySelector('.p-line-total');
   if (lt) {
     lt.style.visibility = qty === 0 ? 'hidden' : 'visible';
-    if (p) lt.innerHTML = '<span>စုစုပေါင်း</span>' + fmt(p.price * qty) + ' ကျပ်';
+    if (p) lt.innerHTML = '<span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်';
   }
 }
 
@@ -478,7 +493,7 @@ function renderCheckout() {
     '<button class="btn btn-ghost btn-sm mb" id="backBtn">← ပစ္စည်း ပြန်ရွေး</button>' +
 
     '<div class="card"><div class="section-title">🧾 အော်ဒါ အကျဉ်းချုပ်</div>' +
-      entries.map(e => '<div class="sum-item"><span>' + esc(e.p.name) + ' × ' + e.qty + '</span><span>' + fmt(e.p.price * e.qty) + ' ကျပ်</span></div>').join('') +
+      entries.map(e => '<div class="sum-item"><span>' + esc(e.p.name) + ' × ' + e.qty + '</span><span>' + fmt(effPrice(e.p) * e.qty) + ' ကျပ်</span></div>').join('') +
       '<div class="sum-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(t.pt) + ' ကျပ်</span></div>' +
       '<div class="sum-row"><span>ပို့ခ <span class="muted small" id="feeNote"></span></span><span id="feeVal">' + fmt(t.fee) + ' ကျပ်</span></div>' +
       '<div class="sum-row total"><span>စုစုပေါင်း</span><span>' + fmt(t.total) + ' ကျပ်</span></div>' +
@@ -696,7 +711,7 @@ async function placeOrder() {
     };
     const items = entries.map(e => ({
       product_id: e.p.id, product_name: e.p.name,
-      category: e.p.category, price: e.p.price, qty: e.qty
+      category: e.p.category, price: effPrice(e.p), qty: e.qty
     }));
     const orderNo = await createOrder(order, items, null);
     lastOrder = { ...order, order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
@@ -1470,6 +1485,7 @@ function renderAdminProducts() {
       '<div class="field"><label>အမည် *</label><input id="npName" placeholder="ဥပမာ သီးစုံချဉ်ပေါင်း"></div>' +
       '<div class="field"><label>အမျိုးအစား</label><select id="npCat"><option value="food">စားသောက်ကုန်</option><option value="nails">လက်သည်း</option><option value="lashes">မျက်တောင်</option></select></div>' +
       '<div class="field"><label>ဈေးနှုန်း (ကျပ်) *</label><input id="npPrice" type="number" min="0" placeholder="17500"></div>' +
+      '<div class="field"><label>လျော့ဈေး % (မလျော့ရင် 0)</label><input id="npDisc" type="number" min="0" max="90" placeholder="0"></div>' +
       '<div class="field"><label>အလေးချိန် / ထုပ်</label><input id="npPack" placeholder="ဥပမာ ၁ ဗူး / ၁ ထုပ်"></div>' +
       '<div class="field"><label>အသေးစိတ် (ပါဝင်တဲ့ ပစ္စည်းများ)</label><textarea id="npDetails" rows="2" placeholder="ဥပမာ မန်ကျည်း / သရက် / မရမ်း"></textarea></div>' +
       '<div class="field"><label>ဓာတ်ပုံ URL (မရှိရင် ဗလာ ထားပါ)</label><input id="npImg" placeholder="https://…"></div>' +
@@ -1483,13 +1499,22 @@ function renderAdminProducts() {
         '<div class="ap-info"><div class="ap-name">' + esc(p.name) + '</div>' +
         '<div class="ap-det">' + esc(CAT_LABELS[p.category] || p.category) + (p.pack ? ' • ' + esc(p.pack) : '') + (p.details ? ' • ' + esc(p.details) : '') + '</div></div>' +
       '</div>' +
-      '<div class="ap-bottom"><span class="ap-price">' + fmt(p.price) + ' ကျပ်</span>' +
+      '<div class="ap-bottom">' +
+      ((p.discount_percent || 0) > 0
+        ? '<span class="p-price-old">' + fmt(p.price) + ' ကျပ်</span><span class="ap-price">' + fmt(effPrice(p)) + ' ကျပ်</span><span class="disc-pill">-' + p.discount_percent + '%</span>'
+        : '<span class="ap-price">' + fmt(p.price) + ' ကျပ်</span>') +
       '<span class="ap-btns">' +
         '<button class="mini-btn stock-btn' + (p.in_stock === false ? ' off' : '') + '" data-stock="' + p.id + '">' + (p.in_stock === false ? 'ကုန်သွားပြီ' : 'ရှိတယ်') + '</button>' +
         '<button class="mini-btn" data-mv="-1" data-id="' + p.id + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
         '<button class="mini-btn" data-mv="1" data-id="' + p.id + '"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button class="mini-btn danger" data-del="' + p.id + '">ဖျက်မယ်</button>' +
-      '</span></div></div>'
+      '</span></div>' +
+      '<div class="disc-row"><label>လျော့ဈေး</label>' +
+        '<input class="disc-in" type="number" min="0" max="90" value="' + (p.discount_percent || 0) + '" data-disc-in="' + p.id + '">' +
+        '<span class="disc-pct">%</span><span class="disc-arrow">→ ရောင်းဈေး</span>' +
+        '<span class="disc-preview" data-disc-preview="' + p.id + '">' + fmt(effPrice(p)) + ' ကျပ်</span>' +
+        '<button class="btn btn-sm disc-save" data-disc-save="' + p.id + '">သိမ်းမယ်</button></div>' +
+      '</div>'
     ).join('') : '<div class="muted">ပစ္စည်း မရှိသေးပါ</div>');
 
   $('#npAdd').addEventListener('click', async () => {
@@ -1498,8 +1523,9 @@ function renderAdminProducts() {
     if (!name || !price || price <= 0) { alert('အမည် + ဈေးနှုန်း မှန်အောင် ဖြည့်ပေးပါ'); return; }
     try {
       const maxOrder = Math.max(0, ...adminProducts.map(p => p.sort_order || 0));
+      const disc = Math.max(0, Math.min(90, parseInt($('#npDisc').value, 10) || 0));
       await addProduct({
-        name, category: $('#npCat').value, price,
+        name, category: $('#npCat').value, price, discount_percent: disc,
         pack: $('#npPack').value.trim(), details: $('#npDetails').value.trim(),
         image_url: $('#npImg').value.trim() || null, sort_order: maxOrder + 1
       });
@@ -1548,6 +1574,30 @@ function renderAdminProducts() {
         renderAdminDashboard();
         toast(newVal ? 'ပစ္စည်း ပြန်ရောင်းပါပြီ ✅' : 'ကုန်သွားပြီ လို့ သတ်မှတ်ပြီးပါပြီ');
       } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+    }));
+  // လျော့ဈေး % — ရိုက်နေတုန်း ရောင်းဈေး preview ပြမယ်၊ သိမ်းမှ ပြောင်းမယ်
+  body.querySelectorAll('[data-disc-in]').forEach(inp =>
+    inp.addEventListener('input', () => {
+      const p = adminProducts.find(x => x.id === inp.dataset.discIn);
+      const prev = body.querySelector('[data-disc-preview="' + inp.dataset.discIn + '"]');
+      if (!p || !prev) return;
+      const d = Math.max(0, Math.min(90, parseInt(inp.value, 10) || 0));
+      prev.textContent = fmt(Math.round(p.price * (100 - d) / 100)) + ' ကျပ်';
+    }));
+  body.querySelectorAll('[data-disc-save]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const p = adminProducts.find(x => x.id === b.dataset.discSave);
+      const inp = body.querySelector('[data-disc-in="' + b.dataset.discSave + '"]');
+      if (!p || !inp || b.disabled) return;
+      const d = Math.max(0, Math.min(90, parseInt(inp.value, 10) || 0));
+      b.disabled = true;
+      try {
+        await updateProduct(p.id, { discount_percent: d });
+        await refreshAdminData();
+        PRODUCTS = adminProducts.filter(x => x.active);
+        renderAdminDashboard();
+        toast(d > 0 ? 'လျော့ဈေး ' + d + '% သတ်မှတ်ပြီးပါပြီ ✅' : 'လျော့ဈေး ဖျက်ပြီးပါပြီ ✅');
+      } catch (e) { b.disabled = false; alert('မရပါ — ' + (e.message || '')); }
     }));
 }
 
