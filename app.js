@@ -718,6 +718,37 @@ function downloadVoucherPNG(o, items) {
   toast('ဘောင်ချာ PNG သိမ်းပြီးပါပြီ');
 }
 
+/* ---------- Share voucher PNG to printer app (Web Share API) ----------
+   Admin ဘောင်ချာ ပုံကို download မလုပ်ဘဲ printer app (Easy Thermal Print
+   / Thermer) ကို တိုက်ရိုက် ပို့တယ်။ Android Chrome မှာ ရတယ်။
+   Share မရတဲ့ browser ဆို PNG download အဟောင်း ပြန်သုံးမယ်။ */
+function canShareFiles() {
+  try {
+    return !!(navigator.share && navigator.canShare &&
+      navigator.canShare({ files: [new File([new Blob()], 't.png', { type: 'image/png' })] }));
+  } catch (e) { return false; }
+}
+
+async function shareVoucherPNG(o, items) {
+  const c = drawVoucherCanvas(o, items, 640);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  if (!blob) { downloadVoucherPNG(o, items); return false; }
+  const file = new File([blob], o.order_no + '.png', { type: 'image/png' });
+  if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
+    downloadVoucherPNG(o, items);
+    return false;
+  }
+  try {
+    await navigator.share({ files: [file], title: 'Zuu Online Shop — ' + o.order_no });
+    toast('Printer app ကို ပို့ပြီးပါပြီ — app ထဲမှာ Print နှိပ်ပါ');
+    return true;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return false; // သုံးစွဲသူက share ပိတ်လိုက်
+    downloadVoucherPNG(o, items);
+    return false;
+  }
+}
+
 /* ============================================================
    NATIVE BLUETOOTH PRINT — Android app only (ZM04 thermal printer)
    Browser မှာ window.print() ပဲ သုံးတယ် (အောက်က printVoucherSmart ကြည့်)။
@@ -1104,6 +1135,7 @@ async function openAdminVoucher(o, scrollReceipt) {
   openModal('<button class="modal-close" id="mClose">✕</button><h3>ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
     '<div class="voucher">' + voucherPrintHTML(o, items) + '</div>' +
     '<div class="receipt-section" id="receiptSection"><h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">ပြေစာပုံ ဖွင့်နေပါတယ်…</div></div>' +
+    (canShareFiles() ? '<div class="btn-row mt"><button class="btn" id="mShare">📤 Printer app ကို ပို့မယ်</button></div>' : '') +
     '<div class="btn-row mt">' +
       '<button class="btn btn-outline" id="mPrint">🖨️ Print ထုတ်မယ်</button>' +
       '<button class="btn" id="mPng">⬇️ PNG</button>' +
@@ -1111,6 +1143,13 @@ async function openAdminVoucher(o, scrollReceipt) {
   $('#mClose').addEventListener('click', closeModal);
   $('#mPrint').addEventListener('click', async () => {
     const ok = await printVoucherSmart(o, items);
+    if (ok && !o.printed) {
+      try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+    }
+  });
+  const mShare = $('#mShare');
+  if (mShare) mShare.addEventListener('click', async () => {
+    const ok = await shareVoucherPNG(o, items);
     if (ok && !o.printed) {
       try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
     }
