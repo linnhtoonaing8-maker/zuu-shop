@@ -52,6 +52,9 @@ let lastOrderItems = [];
 let route = 'customer';   // 'customer' | 'admin'
 let adminUser = null;
 let adminTab = 'orders';
+let reportSub = 'prep';   // စာရင်း tab: 'prep' ပြင်ဆင်ရန် | 'sales' အရောင်း
+let salesPeriod = 'today';
+let prepDone = {};        // ပြင်ဆင်ရန် ✓ မှတ်ထားတာ (product_name -> bool)
 let printTab = 'new';
 let adminOrders = [];
 let adminProducts = [];
@@ -1154,6 +1157,7 @@ function renderAdminDashboard() {
     '<div class="admin-tabs">' +
       '<button class="admin-tab' + (adminTab === 'orders' ? ' active' : '') + '" data-tab="orders">Order များ</button>' +
       '<button class="admin-tab' + (adminTab === 'products' ? ' active' : '') + '" data-tab="products">ပစ္စည်း</button>' +
+      '<button class="admin-tab' + (adminTab === 'report' ? ' active' : '') + '" data-tab="report">📋 စာရင်း</button>' +
       '<button class="admin-tab' + (adminTab === 'settings' ? ' active' : '') + '" data-tab="settings">ဆက်တင်</button>' +
     '</div>' +
     '<div id="adminTabBody"></div>' +
@@ -1165,6 +1169,7 @@ function renderAdminDashboard() {
     b.addEventListener('click', () => { adminTab = b.dataset.tab; renderAdminDashboard(); }));
   if (adminTab === 'orders') renderAdminOrders();
   else if (adminTab === 'products') renderAdminProducts();
+  else if (adminTab === 'report') renderAdminReport();
   else renderAdminSettings();
 }
 
@@ -1307,6 +1312,153 @@ async function openAdminVoucher(o, scrollReceipt) {
   if (scrollReceipt) {
     setTimeout(() => { const s = $('#receiptSection'); if (s) s.scrollIntoView({ behavior: 'smooth' }); }, 100);
   }
+}
+
+
+/* ---------- Admin: စာရင်း (ပြင်ဆင်ရန် + အရောင်း) ---------- */
+// ရန်ကုန်အချိန် (UTC+6:30) နဲ့ ရက်တွက်ရန်
+const YANGON_MS = 6.5 * 60 * 60 * 1000;
+function yangonDayStart(nowMs) {
+  const d = new Date(nowMs + YANGON_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - YANGON_MS;
+}
+function periodRange(period, nowMs) {
+  const today = yangonDayStart(nowMs);
+  const DAY = 24 * 60 * 60 * 1000;
+  if (period === 'today') return [today, today + DAY];
+  if (period === 'yesterday') return [today - DAY, today];
+  if (period === 'week') return [today - 6 * DAY, today + DAY];
+  // month: ဒီလ ၁ ရက်နေ့ကနေ နောက်လ ၁ ရက်နေ့အထိ
+  const d = new Date(nowMs + YANGON_MS);
+  const start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - YANGON_MS;
+  const end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - YANGON_MS;
+  return [start, end];
+}
+const isSaleOrder = o => ['confirmed', 'preparing', 'delivered'].includes(o.status);
+
+// ပြင်ဆင်ရန်စာရင်း — အတည်ပြုပြီး + ပြင်ဆင်နေဆဲ အော်ဒါတွေက ပစ္စည်းအရေအတွက် စုထားတာ
+function prepList(orders) {
+  const active = orders.filter(o => o.status === 'confirmed' || o.status === 'preparing');
+  const map = {};
+  let totalQty = 0;
+  active.forEach(o => (o.order_items || []).forEach(it => {
+    if (!map[it.product_name]) map[it.product_name] = { name: it.product_name, qty: 0, busQty: 0 };
+    map[it.product_name].qty += it.qty;
+    if (o.payment_method === 'bus_gate') map[it.product_name].busQty += it.qty;
+    totalQty += it.qty;
+  }));
+  return {
+    orderCount: active.length, totalQty,
+    pendingCount: orders.filter(o => o.status === 'pending').length,
+    rows: Object.values(map).sort((x, y) => y.qty - x.qty)
+  };
+}
+
+// အရောင်းစာရင်း — ကာလအတွင်း အော်ဒါ/ငွေ/ရောင်းအားအကောင်းဆုံး
+function salesStats(orders, period, nowMs) {
+  const [start, end] = periodRange(period, nowMs);
+  const inPeriod = orders.filter(o => {
+    const t = new Date(o.created_at).getTime();
+    return t >= start && t < end && o.status !== 'cancelled';
+  });
+  const sale = inPeriod.filter(isSaleOrder);
+  const pending = inPeriod.filter(o => o.status === 'pending');
+  const sum = (list, f) => list.reduce((acc, o) => acc + (o[f] || 0), 0);
+  const map = {};
+  sale.forEach(o => (o.order_items || []).forEach(it => {
+    if (!map[it.product_name]) map[it.product_name] = { name: it.product_name, qty: 0, amount: 0 };
+    map[it.product_name].qty += it.qty;
+    map[it.product_name].amount += it.price * it.qty;
+  }));
+  return {
+    orderCount: inPeriod.length, saleCount: sale.length, pendingCount: pending.length,
+    revenue: sum(sale, 'product_total'), received: sum(sale, 'paid_amount'),
+    remaining: sum(sale, 'remaining'),
+    best: Object.values(map).sort((x, y) => y.qty - x.qty || y.amount - x.amount)
+  };
+}
+
+function unitOf(name) {
+  const p = adminProducts.find(x => x.name === name);
+  const parts = (p && p.pack || '').trim().split(/\s+/);
+  return parts.length >= 2 ? parts[parts.length - 1] : 'ခု';
+}
+
+function renderAdminReport() {
+  const body = $('#adminTabBody');
+  body.innerHTML =
+    '<div class="subtabs">' +
+      '<button class="subtab' + (reportSub === 'prep' ? ' active' : '') + '" data-rsub="prep">📋 ပြင်ဆင်ရန်</button>' +
+      '<button class="subtab' + (reportSub === 'sales' ? ' active' : '') + '" data-rsub="sales">💰 အရောင်း</button>' +
+    '</div><div id="reportBody"></div>';
+  body.querySelectorAll('[data-rsub]').forEach(b =>
+    b.addEventListener('click', () => { reportSub = b.dataset.rsub; renderAdminReport(); }));
+  if (reportSub === 'prep') renderPrepList(); else renderSalesReport();
+}
+
+function renderPrepList() {
+  const el = $('#reportBody');
+  const r = prepList(adminOrders);
+  if (!r.rows.length) {
+    el.innerHTML = '<div class="card"><div class="muted">ပြင်ဆင်ရမယ့် အော်ဒါ မရှိသေးပါ။' +
+      (r.pendingCount ? ' စောင့်နေဆဲ အော်ဒါ ' + r.pendingCount + ' ခု ရှိတယ် — အတည်ပြုလိုက်ရင် ဒီမှာ ပါလာမယ်။' : '') +
+      '</div></div>';
+    return;
+  }
+  el.innerHTML =
+    '<div class="prep-head"><div class="prep-title">📋 မနက်ဖြန် ပို့ရန် ပြင်ဆင်ရမယ့်စာရင်း</div>' +
+    '<div class="prep-sub">အော်ဒါ ' + r.orderCount + ' ခု • ပစ္စည်း စုစုပေါင်း ' + r.totalQty + ' ခု</div></div>' +
+    '<div class="card prep-card">' +
+    r.rows.map(row => {
+      const done = !!prepDone[row.name];
+      return '<div class="prep-row" data-prep="' + esc(row.name) + '">' +
+        '<span class="prep-cb' + (done ? ' done' : '') + '">' + (done ? '✓' : '') + '</span>' +
+        '<span class="prep-name' + (done ? ' done' : '') + '">' + esc(row.name) +
+        (row.busQty ? '<span class="prep-tag">ကားဂိတ် ' + row.busQty + '</span>' : '') + '</span>' +
+        '<span class="prep-qty">' + row.qty + ' <small>' + esc(unitOf(row.name)) + '</small></span></div>';
+    }).join('') +
+    '</div>' +
+    (r.pendingCount
+      ? '<div class="prep-note">⏳ စောင့်နေဆဲ အော်ဒါ ' + r.pendingCount + ' ခု မပါသေးပါ — ငွေစစ်ပြီး အတည်ပြုလိုက်တာနဲ့ စာရင်းထဲ အလိုအလျောက် ပါလာမယ်</div>'
+      : '');
+  el.querySelectorAll('[data-prep]').forEach(row =>
+    row.addEventListener('click', () => {
+      const name = row.dataset.prep;
+      prepDone[name] = !prepDone[name];
+      renderPrepList();
+    }));
+}
+
+function renderSalesReport() {
+  const el = $('#reportBody');
+  const periods = [['today', 'ဒီနေ့'], ['yesterday', 'မနေ့က'], ['week', '၇ ရက်'], ['month', 'ဒီလ']];
+  const s = salesStats(adminOrders, salesPeriod, Date.now());
+  const maxQty = s.best.length ? s.best[0].qty : 1;
+  const medals = ['🥇', '🥈', '🥉'];
+  el.innerHTML =
+    '<div class="subtabs">' + periods.map(([id, label]) =>
+      '<button class="subtab' + (salesPeriod === id ? ' active' : '') + '" data-period="' + id + '">' + label + '</button>'
+    ).join('') + '</div>' +
+    '<div class="sales-grid">' +
+      '<div class="sales-stat"><div class="lb">📦 အော်ဒါ</div><div class="vl dark">' + s.orderCount + ' ခု</div>' +
+        '<div class="sub">အတည်ပြုပြီး ' + s.saleCount + ' • စောင့်နေဆဲ ' + s.pendingCount + '</div></div>' +
+      '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ</div><div class="vl">' + fmt(s.revenue) + '</div>' +
+        '<div class="sub">ကျပ် (ပို့ခ မပါ)</div></div>' +
+      '<div class="sales-stat"><div class="lb">✅ ရပြီးငွေ</div><div class="vl dark">' + fmt(s.received) + '</div>' +
+        '<div class="sub">စရံ + ရှင်းပြီး</div></div>' +
+      '<div class="sales-stat"><div class="lb">⏳ ကျန်ငွေ</div><div class="vl dark">' + fmt(s.remaining) + '</div>' +
+        '<div class="sub">ပစ္စည်းရောက်မှ ရမယ်</div></div>' +
+    '</div>' +
+    '<div class="card"><div class="section-title">🏆 ရောင်းအားအကောင်းဆုံး ပစ္စည်းများ</div>' +
+    (s.best.length ? s.best.map((row, i) =>
+      '<div class="best-row"><div class="best-line"><b>' + (medals[i] ? medals[i] + ' ' : '') + esc(row.name) + '</b>' +
+      '<span class="best-n">' + row.qty + ' ' + esc(unitOf(row.name)) + ' • ' + fmt(row.amount) + '</span></div>' +
+      '<div class="best-bar"><div class="best-fill' + (i === 0 ? ' gold' : '') +
+      '" style="width:' + Math.round(row.qty / maxQty * 100) + '%"></div></div></div>'
+    ).join('') : '<div class="muted">ဒီကာလအတွင်း အရောင်း မရှိသေးပါ</div>') +
+    '</div>';
+  el.querySelectorAll('[data-period]').forEach(b =>
+    b.addEventListener('click', () => { salesPeriod = b.dataset.period; renderSalesReport(); }));
 }
 
 /* ---------- Admin: Products ---------- */
