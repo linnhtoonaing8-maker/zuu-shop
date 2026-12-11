@@ -266,7 +266,7 @@ function render() {
   $('#siteFooter').style.display = route === 'admin' ? 'none' : '';
   $('#accountBtn').style.display = route === 'admin' ? 'none' : '';
   updateSteps();
-  if (route === 'admin') { renderAdmin(); return; }
+  if (route === 'admin') { renderCartBar(); renderAdmin(); return; }  // Admin မှာ cart bar မပြဘူး
   if (step === 1) renderProducts();
   else if (step === 2) renderCheckout();
   else renderVoucher();
