@@ -671,7 +671,7 @@ function printVoucher(o, items) {
    PNG output at 640 is exactly the same as before. */
 function drawVoucherCanvas(o, items, W) {
   const s = W / 640;
-  const lineH = Math.round(36 * s), top = Math.round(30 * s), pad = Math.round(30 * s);
+  const lineH = Math.round(42 * s), top = Math.round(30 * s), pad = Math.round(30 * s);
   const rows = 14 + items.length;
   const c = document.createElement('canvas');
   c.width = W; c.height = top + rows * lineH + Math.round(70 * s);
@@ -679,14 +679,14 @@ function drawVoucherCanvas(o, items, W) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
   x.fillStyle = '#15803D'; x.font = '800 ' + Math.round(30 * s) + 'px "Noto Sans Myanmar", sans-serif';
   x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + Math.round(10 * s));
-  x.fillStyle = '#000'; x.font = '700 ' + Math.round(18 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillStyle = '#000'; x.font = '700 ' + Math.round(20 * s) + 'px "Noto Sans Myanmar", sans-serif';
   x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + Math.round(42 * s));
   x.fillStyle = '#000'; x.font = '800 ' + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
   x.fillText(o.order_no, W / 2, top + Math.round(84 * s));
-  x.textAlign = 'left'; x.font = '700 ' + Math.round(22 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.textAlign = 'left'; x.font = '700 ' + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
   let y = top + Math.round(130 * s);
   const row = (a, b, bold) => {
-    x.font = (bold ? '800 ' : '700 ') + Math.round(22 * s) + 'px "Noto Sans Myanmar", sans-serif';
+    x.font = (bold ? '800 ' : '700 ') + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
     x.fillText(a, pad, y);
     x.textAlign = 'right'; x.fillText(b, W - pad, y); x.textAlign = 'left';
     y += lineH;
@@ -696,7 +696,7 @@ function drawVoucherCanvas(o, items, W) {
   row('မြို့နယ်', o.township);
   row('ငွေရှင်းနည်း', PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method);
   row('မှာယူချိန်', fmtDate(o.created_at));
-  y += Math.round(6 * s); x.font = '800 ' + Math.round(21 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  y += Math.round(6 * s); x.font = '800 ' + Math.round(24 * s) + 'px "Noto Sans Myanmar", sans-serif';
   x.fillText('မှာယူသည့်အမျိုးအစား', pad, y); y += lineH;
   items.forEach(it => row(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်'));
   y += Math.round(4 * s);
@@ -710,7 +710,7 @@ function drawVoucherCanvas(o, items, W) {
 }
 
 function downloadVoucherPNG(o, items) {
-  const c = drawVoucherCanvas(o, items, 640);
+  const c = drawVoucherCanvas(o, items, 1152);
   const a = document.createElement('a');
   a.download = o.order_no + '.png';
   a.href = c.toDataURL('image/png');
@@ -730,7 +730,7 @@ function canShareFiles() {
 }
 
 async function shareVoucherPNG(o, items) {
-  const c = drawVoucherCanvas(o, items, 640);
+  const c = drawVoucherCanvas(o, items, 1152);
   const blob = await new Promise(res => c.toBlob(res, 'image/png'));
   if (!blob) { downloadVoucherPNG(o, items); return false; }
   const file = new File([blob], o.order_no + '.png', { type: 'image/png' });
