@@ -215,6 +215,18 @@ a { color: var(--green); }
 .pay-opt small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
 .pay-opt.selected { border-color: var(--green); background: var(--green-pale); }
 
+/* ---------- Checkout sections (၁/၂/၃) ---------- */
+.checkout-section .section-title { display: flex; align-items: center; gap: 8px; }
+.sec-badge { width: 26px; height: 26px; border-radius: 50%; background: #9CA3AF; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; }
+.checkout-section.sec-active { background: var(--green-pale); border: 2px solid var(--green); }
+.checkout-section.sec-active .sec-badge { background: var(--green); }
+.checkout-section.sec-done .sec-badge { background: var(--green); }
+.checkout-section.sec-locked { opacity: .55; }
+.checkout-section.sec-locked input, .checkout-section.sec-locked select, .checkout-section.sec-locked textarea, .checkout-section.sec-locked button { pointer-events: none; }
+.tt-btns { display: flex; gap: 8px; }
+.tt-btn { flex: 1; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-weight: 700; font-size: 15px; }
+.tt-btn.selected { border-color: var(--green); background: var(--green-light); color: var(--green-dark); }
+
 /* ---------- Amount boxes (variant C) ---------- */
 .amount-boxes { display: flex; gap: 10px; margin: 12px 0; }
 .amount-box {

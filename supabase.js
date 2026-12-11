@@ -110,6 +110,10 @@ async function createOrder(order, items, receiptFile) {
     status: 'pending',
     receipt_url: receiptPath,
     receipt_via: order.receipt_via || 'upload',
+    transfer_type: order.transfer_type || null,
+    transfer_amount: order.transfer_amount || null,
+    sender_name: order.sender_name || null,
+    txn_last6: order.txn_last6 || null,
     bus_gate: order.bus_gate || ''
   }).select('id, order_no').single();
   if (error) throw error;
