@@ -27,14 +27,9 @@ function normPhone(p) {
 /* ---------------- Order နံပါတ် ထုတ် ----------------
    ZUU- + ဂဏန်း ၆ လုံး (100000–999999 = ၉၀၀,၀၀၀ ခု)။ ထပ်နေရင် ပြန်ထုတ်တယ်။ */
 async function genOrderNo() {
-  for (let i = 0; i < 10; i++) {
-    const no = 'ZUU-' + String(Math.floor(100000 + Math.random() * 900000));
-    const { data, error } = await sb
-      .from('orders').select('id').eq('order_no', no).maybeSingle();
-    if (error) throw error;
-    if (!data) return no;
-  }
-  return 'ZUU-' + String(Date.now()).slice(-6);
+  // orders table ကို အပြင်လူ ဖတ်လို့မရတော့လို့ DB မှာ မစစ်တော့ဘူး။
+  // နံပါတ် ထပ်မိရင် createOrder က 23505 ဖမ်းပြီး နံပါတ်အသစ်နဲ့ ပြန်ကြိုးစားတယ်။
+  return 'ZUU-' + String(Math.floor(100000 + Math.random() * 900000));
 }
 
 /* ---------------- စာရင်း ဖတ် (customer + admin) ---------------- */
@@ -119,11 +114,14 @@ async function createOrder(order, items, receiptFile) {
     txn_last6: order.txn_last6 || null,
     bus_gate: order.bus_gate || ''
   };
-  let data = null;
+  // id ကို ဒီဘက်ကပဲ ထုတ်တယ် — insert ပြီးရင် ပြန်ဖတ်စရာ မလိုတော့ဘူး
+  // (orders ကို အပြင်လူ ဖတ်လို့မရအောင် ပိတ်ထားလို့)
+  const orderId = crypto.randomUUID();
+  orderRow.id = orderId;
   for (let attempt = 0; attempt < 5; attempt++) {
     orderRow.order_no = orderNo;
-    const { data: d, error } = await sb.from('orders').insert(orderRow).select('id, order_no').single();
-    if (!error) { data = d; break; }
+    const { error } = await sb.from('orders').insert(orderRow);
+    if (!error) break;
     const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
     if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
     throw error;
@@ -131,7 +129,7 @@ async function createOrder(order, items, receiptFile) {
 
   if (items && items.length) {
     const rows = items.map(it => ({
-      order_id: data.id,
+      order_id: orderId,
       product_id: it.product_id || null,
       product_name: it.product_name,
       category: it.category || 'food',
@@ -141,7 +139,7 @@ async function createOrder(order, items, receiptFile) {
     const { error: e2 } = await sb.from('order_items').insert(rows);
     if (e2) throw e2;
   }
-  return data.order_no;
+  return orderNo;
 }
 
 /* ---------------- အော်ဒါ ပြန်ရှာ (order_no + phone) ---------------- */
@@ -149,14 +147,18 @@ async function trackOrder(orderNo, phone) {
   const no = String(orderNo || '').trim().toUpperCase();
   const ph = normPhone(phone);
   if (!no || !ph) return null;
-  const { data, error } = await sb
+  // လုံခြုံတဲ့ tracking function ကနေ ရှာတယ် (order_no + phone နှစ်ခုလုံး မှန်မှ ပြတယ်)
+  const { data, error } = await sb.rpc('track_order', { p_order_no: no, p_phone: ph });
+  if (!error) return data; // မတွေ့ရင် null
+  // SQL မ� run ရသေးခင် အဟောင်းနည်းနဲ့ ရှာမယ် (secure-orders.sql run ပြီးရင် ဒီအပိုင်း ဖြုတ်မယ်)
+  const { data: d2, error: e2 } = await sb
     .from('orders')
     .select('*, order_items(*)')
     .eq('order_no', no)
     .eq('customer_phone', ph)
     .maybeSingle();
-  if (error) throw error;
-  return data; // မတွေ့ရင် null
+  if (e2) throw e2;
+  return d2;
 }
 
 /* ---------------- Admin Auth ---------------- */
