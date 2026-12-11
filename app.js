@@ -20,8 +20,11 @@ const PRIVACY = [
   'ဘာလို့ ယူလဲ — အော်ဒါ အတည်ပြုဖို့ နဲ့ ပစ္စည်း ပို့ဖို့ ပဲ သုံးပါတယ်။ တခြား ကိစ္စ အတွက် မသုံးပါဘူး။',
   'ဘယ်သူ မြင်လဲ — ဆိုင်ရှင် (Admin) ပဲ မြင်နိုင်ပါတယ်။ တခြားသူကို မပေး၊ မရောင်းပါဘူး။',
   'ဘယ်လောက် သိမ်းလဲ — အော်ဒါ မှတ်တမ်း အဖြစ် သိမ်းထားပါတယ်။ ဖျက်ချင်ရင် ဆိုင်ကို ဆက်သွယ်ပါ။',
-  'ဆက်သွယ်ရန် — ဖုန်း 09 690951338 • Telegram @zuuzuu123455'
+  'ဆက်သွယ်ရန် — ဖုန်း 09 690951338 • Telegram @Zuuzuushopsupport_bot'
 ];
+
+/* ဆက်သွယ်ရန် အပိုဒ် — နှိပ်လို့ရတဲ့ link တွေ (ဖုန်း → dialer, Telegram → support bot) */
+const PRIVACY_CONTACT_HTML = 'ဆက်သွယ်ရန် — ဖုန်း <a href="tel:+959690951338">09 690951338</a> • Telegram <a href="https://t.me/Zuuzuushopsupport_bot" target="_blank" rel="noopener">@Zuuzuushopsupport_bot</a>';
 
 const CAT_LABELS = { food: 'စားသောက်ကုန်', nails: 'လက်သည်း', lashes: 'မျက်တောင်' };
 const STATUS_LABELS = {
@@ -981,7 +984,7 @@ function openTermsModal() {
 
 function openPrivacyModal() {
   openModal('<button class="modal-close" id="mClose">✕</button><h3>ကိုယ်ရေးကိုယ်တာ မူဝါဒ</h3>' +
-    PRIVACY.map((t, i) => '<p style="margin-bottom:12px"><b>' + (i + 1) + '.</b> ' + esc(t) + '</p>').join('') +
+    PRIVACY.map((t, i) => '<p style="margin-bottom:12px"><b>' + (i + 1) + '.</b> ' + (i === PRIVACY.length - 1 ? PRIVACY_CONTACT_HTML : esc(t)) + '</p>').join('') +
     '<button class="btn mt" id="mOk">ပိတ်မယ်</button>');
   $('#mClose').addEventListener('click', closeModal);
   $('#mOk').addEventListener('click', closeModal);
