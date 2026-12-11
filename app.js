@@ -41,6 +41,8 @@ let PRODUCTS = [], TOWNSHIPS = [], SETTINGS = {};
 let DATA_ERROR = '';
 let cart = {};            // productId -> qty
 let category = 'food';
+let visibleCount = {};      // အမျိုးအစားတစ်ခုစီ ဘယ်လောက်ထိ ပြထားလဲ (load-more)
+let lastLoadMoreAt = 0;     // ပိုကြည့်မယ် ခလုတ် ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
 let step = 1;             // 1 products, 2 checkout, 3 voucher
 let lastOrder = null;     // တင်ပြီးတဲ့ အော်ဒါ (voucher ပြရန်)
 let lastOrderItems = [];
@@ -267,16 +269,24 @@ function renderCartBar() {
 /* ============================================================
    CUSTOMER — Step 1: ပစ္စည်း ရွေး
    ============================================================ */
+const PAGE_SIZE = 8;   // တစ်ခါ ပြမယ့် ပစ္စည်း အရေအတွက် (၂ တိုင် × ၄ တန်း)
+
 function renderProducts() {
-  const foods = PRODUCTS.filter(p => p.category === 'food');
+  const list = PRODUCTS.filter(p => p.category === category);
   const empty = DATA_ERROR
     ? '<div class="alert err">' + esc(DATA_ERROR) + '<br><button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div>'
     : '';
+  const visible = visibleCount[category] || PAGE_SIZE;
   let catBody = '';
-  if (category === 'food') {
-    catBody = foods.length
-      ? '<div class="grid">' + foods.map(productCardHTML).join('') + '</div>'
-      : '<div class="coming-soon"><div class="big">🍲</div><b>ပစ္စည်း မရှိသေးပါ</b>မကြာမီ ပစ္စည်းတွေ ထည့်ပေးပါမယ်</div>';
+  if (list.length) {
+    const shown = list.slice(0, visible);
+    catBody = '<div class="grid">' + shown.map(productCardHTML).join('') + '</div>';
+    const rest = list.length - shown.length;
+    if (rest > 0) {
+      catBody += '<div class="load-more-wrap"><button class="btn btn-outline" id="loadMoreBtn">⬇️ ပိုကြည့်မယ် • နောက် ' + rest + ' ခု ကျန်တယ်</button></div>';
+    }
+  } else if (category === 'food') {
+    catBody = '<div class="coming-soon"><div class="big">🍲</div><b>ပစ္စည်း မရှိသေးပါ</b>မကြာမီ ပစ္စည်းတွေ ထည့်ပေးပါမယ်</div>';
   } else {
     catBody = '<div class="coming-soon"><div class="big">✨</div><b>မကြာမီ လာမည်</b>' +
       esc(CAT_LABELS[category]) + ' ပစ္စည်းတွေ မကြာမီ ရောက်ပါမယ်</div>';
@@ -301,6 +311,14 @@ function renderProducts() {
 
   document.querySelectorAll('.cat-btn').forEach(b =>
     b.addEventListener('click', () => { category = b.dataset.cat; renderProducts(); renderCartBar(); }));
+  const lm = $('#loadMoreBtn');
+  if (lm) lm.addEventListener('click', () => {
+    const now = Date.now();
+    if (now - lastLoadMoreAt < 600) return;   // 0.6 စက္ကန့်အတွင်း ထပ်နှိပ်တာ မယူဘူး
+    lastLoadMoreAt = now;
+    visibleCount[category] = (visibleCount[category] || PAGE_SIZE) + PAGE_SIZE;
+    renderProducts(); renderCartBar();
+  });
   document.querySelectorAll('[data-pcard]').forEach(bindCard);
   $('#trackBtn').addEventListener('click', doTrack);
 }
@@ -1165,7 +1183,10 @@ function bindOrderAction(btn) {
     const id = btn.dataset.id;
     const act = btn.dataset.act;
     const o = adminOrders.find(x => x.id === id);
-    if (!o) return;
+    if (!o || btn.disabled) return;
+    // ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန် — server ကို သွားတဲ့ လုပ်ဆောင်ချက် (confirm/advance/reprint) တွေမှာ နှိပ်တာနဲ့ ခလုတ် ပိတ်မယ်
+    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint');
+    if (guarded) btn.disabled = true;
     try {
       if (act === 'confirm') {
         await updateOrderStatus(id, 'confirmed');
@@ -1188,10 +1209,12 @@ function bindOrderAction(btn) {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
         await printVoucherSmart(o, o.order_items || []);
+        btn.disabled = false;   // reprint က re-render မလုပ်လို့ ပြန်ဖွင့်ပေးမယ်
       } else if (act === 'receipt') {
         openAdminVoucher(o, true);
       }
     } catch (e) {
+      if (guarded) btn.disabled = false;
       alert('မရပါ — ' + (e.message || ''));
     }
   });
@@ -1209,9 +1232,16 @@ async function openAdminVoucher(o, scrollReceipt) {
     '</div>');
   $('#mClose').addEventListener('click', closeModal);
   $('#mPrint').addEventListener('click', async () => {
-    const ok = await printVoucherSmart(o, items);
-    if (ok && !o.printed) {
-      try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+    const pb = $('#mPrint');
+    if (!pb || pb.disabled) return;
+    pb.disabled = true;   // Print နှစ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
+    try {
+      const ok = await printVoucherSmart(o, items);
+      if (ok && !o.printed) {
+        try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+      }
+    } finally {
+      pb.disabled = false;
     }
   });
   $('#mPng').addEventListener('click', () => downloadVoucherPNG(o, items));

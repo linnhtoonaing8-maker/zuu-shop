@@ -116,6 +116,8 @@ a { color: var(--green); }
 
 /* ---------- Product grid / cards ---------- */
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.load-more-wrap { margin: 16px 0 4px; }
+.load-more-wrap .btn { width: 100%; }
 @media (min-width: 700px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
 .pcard {
   background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
