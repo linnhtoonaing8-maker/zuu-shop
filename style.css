@@ -149,6 +149,21 @@ a { color: var(--green); }
 }
 .p-line-total span { font-weight: 400; color: var(--muted); font-size: 12px; margin-right: 4px; }
 
+/* ---------- Stock: ကုန်သွားတဲ့ ပစ္စည်း ---------- */
+.pcard { position: relative; }
+.pcard.sold-out { background: #fafafa; }
+.pcard.sold-out .p-photo { filter: grayscale(1); opacity: .6; }
+.pcard.sold-out .p-name, .pcard.sold-out .p-price { color: var(--muted); }
+.stock-badge {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  background: var(--red); color: #fff; font-size: 12px; font-weight: 800;
+  border-radius: 999px; padding: 4px 10px;
+}
+/* Admin: stock ခလုတ် */
+.mini-btn.stock-btn { border-color: var(--green); color: var(--green); }
+.mini-btn.stock-btn.off { border-color: var(--red); color: var(--red); }
+.ap-card.sold-out { opacity: .8; }
+
 /* ---------- Coming soon ---------- */
 .coming-soon {
   border: 1.5px dashed var(--line); border-radius: var(--radius);

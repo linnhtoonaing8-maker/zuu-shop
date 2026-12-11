@@ -102,12 +102,16 @@ const shopName = () => S('shop_name') || 'Zuu Online Shop';
 function cartEntries() {
   return Object.keys(cart).map(id => {
     const p = PRODUCTS.find(x => x.id === id);
-    return p && cart[id] > 0 ? { p, qty: cart[id] } : null;
+    // ကုန်သွားတဲ့ ပစ္စည်း cart ထဲမှာ ရှိနေရင် ရေတွက်မယ် မဟုတ်ဘူး
+    return p && p.in_stock !== false && cart[id] > 0 ? { p, qty: cart[id] } : null;
   }).filter(Boolean);
 }
 function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
 function productTotal() { return cartEntries().reduce((a, e) => a + e.qty * e.p.price, 0); }
 function setQty(id, qty) {
+  // ကုန်သွားတဲ့ ပစ္စည်း ထပ်ထည့်လို့ မရဘူး
+  const p0 = PRODUCTS.find(x => x.id === id);
+  if (p0 && p0.in_stock === false) qty = 0;
   qty = Math.max(0, Math.min(50, qty));
   if (qty === 0) delete cart[id]; else cart[id] = qty;
   saveCart();
@@ -296,10 +300,12 @@ function productPhotoHTML(p) {
 }
 
 function productCardHTML(p) {
-  const qty = cart[p.id] || 0;
+  const soldOut = p.in_stock === false;
+  const qty = soldOut ? 0 : (cart[p.id] || 0);
   const det = (p.details || '').trim();
-  return '<div class="pcard" data-pcard="' + p.id + '">' +
+  return '<div class="pcard' + (soldOut ? ' sold-out' : '') + '" data-pcard="' + p.id + '">' +
     productPhotoHTML(p) +
+    (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
       '<div class="p-name">' + esc(p.name) + '</div>' +
       (p.pack ? '<div class="p-pack">' + esc(p.pack) + '</div>' : '') +
@@ -309,9 +315,9 @@ function productCardHTML(p) {
         : '') +
       '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>' +
       '<div class="stepper">' +
-        '<button data-dec="' + p.id + '"' + (qty === 0 ? ' disabled' : '') + '>−</button>' +
+        '<button data-dec="' + p.id + '"' + (qty === 0 || soldOut ? ' disabled' : '') + '>−</button>' +
         '<span class="qty">' + qty + '</span>' +
-        '<button data-inc="' + p.id + '">+</button>' +
+        '<button data-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
       '</div>' +
       '<div class="p-line-total"' + (qty === 0 ? ' style="visibility:hidden"' : '') + '><span>စုစုပေါင်း</span>' + fmt(p.price * qty) + ' ကျပ်</div>' +
     '</div></div>';
@@ -1145,7 +1151,7 @@ function renderAdminProducts() {
     '</div>' +
     '<div class="section-title">ပစ္စည်း စာရင်း (' + list.length + ' မျိုး)</div>' +
     (list.length ? list.map((p, i) =>
-      '<div class="ap-card"><div class="ap-top">' +
+      '<div class="ap-card' + (p.in_stock === false ? ' sold-out' : '') + '"><div class="ap-top">' +
         '<span class="ap-num">' + (i + 1) + '</span>' +
         (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="">' : '<span class="ap-ph">🥭</span>') +
         '<div class="ap-info"><div class="ap-name">' + esc(p.name) + '</div>' +
@@ -1153,6 +1159,7 @@ function renderAdminProducts() {
       '</div>' +
       '<div class="ap-bottom"><span class="ap-price">' + fmt(p.price) + ' ကျပ်</span>' +
       '<span class="ap-btns">' +
+        '<button class="mini-btn stock-btn' + (p.in_stock === false ? ' off' : '') + '" data-stock="' + p.id + '">' + (p.in_stock === false ? 'ကုန်သွားပြီ' : 'ရှိတယ်') + '</button>' +
         '<button class="mini-btn" data-mv="-1" data-id="' + p.id + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
         '<button class="mini-btn" data-mv="1" data-id="' + p.id + '"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
         '<button class="mini-btn danger" data-del="' + p.id + '">ဖျက်မယ်</button>' +
@@ -1200,6 +1207,20 @@ function renderAdminProducts() {
         await refreshAdminData();
         PRODUCTS = adminProducts.filter(p => p.active);
         renderAdminDashboard();
+      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+    }));
+  // Stock ခလုတ် — နှိပ်လိုက်တာနဲ့ ရှိတယ် / ကုန်သွားပြီ ပြောင်းတယ်
+  body.querySelectorAll('[data-stock]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const p = adminProducts.find(x => x.id === b.dataset.stock);
+      if (!p) return;
+      const newVal = p.in_stock === false; // ကုန်နေရင် ပြန်ဖွင့်, ရှိနေရင် ကုန်အောင် ပိတ်
+      try {
+        await updateProduct(p.id, { in_stock: newVal });
+        await refreshAdminData();
+        PRODUCTS = adminProducts.filter(p => p.active);
+        renderAdminDashboard();
+        toast(newVal ? 'ပစ္စည်း ပြန်ရောင်းပါပြီ ✅' : 'ကုန်သွားပြီ လို့ သတ်မှတ်ပြီးပါပြီ');
       } catch (e) { alert('မရပါ — ' + (e.message || '')); }
     }));
 }
