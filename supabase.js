@@ -154,12 +154,23 @@ async function getAdminUser() {
 
 /* ---------------- Admin: အော်ဒါများ ---------------- */
 async function loadOrders() {
-  const { data, error } = await sb
-    .from('orders')
-    .select('*, order_items(*)')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return data || [];
+  // Supabase/PostgREST က တစ်ခါတောင်းရင် အများဆုံး row ၁၀၀၀ ပဲ ပြန်ပေးတယ်။
+  // အော်ဒါ ၁၀၀၀ ကျော်သွားရင် အဟောင်းတွေ Admin မှာ ပျောက်မသွားအောင်
+  // range နဲ့ အပိုင်းလိုက် ဆက်တောင်းပြီး အကုန် စုပေးတယ်။
+  const PAGE = 1000;
+  const all = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await sb
+      .from('orders')
+      .select('*, order_items(*)')
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = data || [];
+    all.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return all;
 }
 
 async function updateOrderStatus(orderId, status) {
