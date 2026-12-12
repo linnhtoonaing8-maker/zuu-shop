@@ -1071,7 +1071,7 @@ function renderAccountForm() {
       '<div class="field"><label>OTP ကုဒ် (၆ လုံး) — Email ထဲ ပို့ထားပါတယ်</label><input id="acctOtp" inputmode="numeric" maxlength="6" placeholder="••••••"></div></div>' +
     '<div id="acctErr"></div>' +
     '<button class="btn" id="acctSend">' + (acctState.otpSent ? 'OTP အတည်ပြုမယ်' : 'OTP ပို့မယ်') + '</button>' +
-    '<p class="muted small mt">OTP က Email နဲ့ ပို့တာမို့ အခမဲ့ နီးပါးပါ။ SMS OTP မဟုတ်ပါ။</p>');
+    '<p class="muted small mt">OTP code က သင့် Email ထဲ ရောက်လာပါမယ်။ (SMS မဟုတ်ပါ)</p>');
   $('#mClose').addEventListener('click', closeModal);
   $('#acctSend').addEventListener('click', async () => {
     const errBox = $('#acctErr');
