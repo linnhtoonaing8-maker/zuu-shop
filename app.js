@@ -515,10 +515,10 @@ function renderCheckout() {
     '</div>' +
 
     '<div class="card checkout-section" id="secTransfer"><div class="section-title"><span class="sec-badge" id="badgeTransfer">၃</span> ✅ လွှဲပြီးကြောင်း အတည်ပြုပါ</div>' +
-      '<div class="field"><label>လွှဲမယ့် အမျိုးအစား *</label>' +
+      '<div class="field"><div class="tt-heading">👇 ငွေလွှဲမည့် အမျိုးအစား ရွေးရန် 👇</div>' +
         '<div class="tt-btns">' +
-          '<button type="button" class="tt-btn' + (co.transferType === 'KPay' ? ' selected' : '') + '" data-tt="KPay">KPay</button>' +
-          '<button type="button" class="tt-btn' + (co.transferType === 'WavePay' ? ' selected' : '') + '" data-tt="WavePay">WavePay</button>' +
+          '<button type="button" class="tt-btn' + (co.transferType === 'KPay' ? ' selected' : '') + '" data-tt="KPay"><span class="tt-name kpay">KPay</span><span class="tt-sub">KBZ Pay</span><span class="tt-state">' + (co.transferType === 'KPay' ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ') + '</span></button>' +
+          '<button type="button" class="tt-btn' + (co.transferType === 'WavePay' ? ' selected' : '') + '" data-tt="WavePay"><span class="tt-name wave">WavePay</span><span class="tt-sub">Wave Money</span><span class="tt-state">' + (co.transferType === 'WavePay' ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ') + '</span></button>' +
         '</div></div>' +
       '<div class="field" id="fAmount"><label>လွှဲလိုက်တဲ့ ငွေပမာဏ (ကျပ်) *</label><input id="inAmount" type="number" min="1" inputmode="numeric" value="' + esc(co.transferAmount) + '" placeholder="5000"><div class="field-error">ငွေပမာဏ ဖြည့်ပေးပါ</div></div>' +
       '<div class="field" id="fSender"><label>လွှဲတဲ့သူ နာမည် *</label><input id="inSender" value="' + esc(co.senderName) + '" placeholder="ဥပမာ Aung Aung" autocomplete="name"><div class="field-error">လွှဲတဲ့သူ နာမည် ဖြည့်ပေးပါ</div></div>' +
@@ -560,7 +560,12 @@ function renderCheckout() {
   document.querySelectorAll('.tt-btn').forEach(b =>
     b.addEventListener('click', () => {
       co.transferType = b.dataset.tt;
-      document.querySelectorAll('.tt-btn').forEach(x => x.classList.toggle('selected', x.dataset.tt === co.transferType));
+      document.querySelectorAll('.tt-btn').forEach(x => {
+        const sel = x.dataset.tt === co.transferType;
+        x.classList.toggle('selected', sel);
+        const st = x.querySelector('.tt-state');
+        if (st) st.textContent = sel ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ';
+      });
       validateCheckout();
     }));
   $('#inAmount').addEventListener('input', e => { co.transferAmount = e.target.value; co.amountEdited = true; validateCheckout(); });

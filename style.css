@@ -225,9 +225,16 @@ a { color: var(--green); }
 .checkout-section.sec-done .sec-badge { background: var(--green); }
 .checkout-section.sec-locked { opacity: .55; }
 .checkout-section.sec-locked input, .checkout-section.sec-locked select, .checkout-section.sec-locked textarea, .checkout-section.sec-locked button { pointer-events: none; }
-.tt-btns { display: flex; gap: 8px; }
-.tt-btn { flex: 1; padding: 10px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-weight: 700; font-size: 15px; }
-.tt-btn.selected { border-color: var(--green); background: var(--green-light); color: var(--green-dark); }
+.tt-heading { background: #fef9c3; border: 2px dashed #eab308; border-radius: 12px; padding: 10px 14px; text-align: center; font-weight: 800; font-size: 16px; margin-bottom: 12px; }
+.tt-btns { display: flex; gap: 10px; }
+.tt-btn { flex: 1; padding: 16px 8px; border: 2px solid var(--line); border-radius: 14px; background: #fff; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+.tt-name { font-size: 25px; font-weight: 800; }
+.tt-name.kpay { color: #1d4ed8; }
+.tt-name.wave { color: #ca8a04; }
+.tt-sub { font-size: 12px; color: #666; }
+.tt-state { font-size: 13px; color: #999; margin-top: 5px; }
+.tt-btn.selected { border: 3px solid var(--green); background: var(--green-light); }
+.tt-btn.selected .tt-state { color: var(--green-dark); font-weight: 700; }
 
 /* ---------- Amount boxes (variant C) ---------- */
 .amount-boxes { display: flex; gap: 10px; margin: 12px 0; }
