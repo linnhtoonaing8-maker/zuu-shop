@@ -497,3 +497,5 @@ a { color: var(--green); }
 .disc-arrow { color: var(--muted); font-size: 13px; }
 .disc-preview { color: #b91c1c; font-weight: 800; font-size: 14px; }
 .disc-save { margin-left: auto; }
+.order-notice { background: #fef9c3; border: 2px dashed #eab308; border-radius: 12px; padding: 14px; text-align: center; font-size: 16px; line-height: 1.6; margin-top: 10px; }
+.order-notice b { font-size: 20px; }

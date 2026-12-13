@@ -763,7 +763,7 @@ function renderVoucher() {
       '<div class="v-row"><span>ကျန်ငွေ</span><b>' + fmt(t.remaining) + ' ကျပ်</b></div>' +
     '</div>' +
     timelineHTML(o.status) +
-    '<div class="alert ok" style="margin-top:10px">ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ် — Order နံပါတ် <b>' + esc(o.order_no) + '</b> ကို မှတ်ထားပေးပါ</div>' +
+    '<div class="order-notice">⚠️ ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ်<br>Order နံပါတ် <b>' + esc(o.order_no) + '</b> ကို မှတ်ထားပေးပါ</div>' +
     '<div class="btn-row mt">' +
       '<button class="btn" id="pngBtn">⬇️ ဘောင်ချာ သိမ်းမယ် (PNG)</button>' +
     '</div>' +
