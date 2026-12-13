@@ -1623,6 +1623,11 @@ function renderAdminSettings() {
       '• ပို့ခ ဇယား ပြင်ချင်ရင် Supabase → townships table မှာ ပြင်ပါ' +
       '</div></div>';
   $('#stSave').addEventListener('click', async () => {
+    const btn = $('#stSave');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'သိမ်းနေပါတယ်…';
+    $('#stMsg').innerHTML = '';
     try {
       await saveSettings({
         shop_name: $('#stShop').value.trim(),
@@ -1638,6 +1643,9 @@ function renderAdminSettings() {
       $('#stMsg').innerHTML = '<div class="alert ok mt">သိမ်းပြီးပါပြီ ✅</div>';
     } catch (e) {
       $('#stMsg').innerHTML = '<div class="alert err mt">မရပါ — ' + esc(e.message || '') + '</div>';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'သိမ်းမယ်';
     }
   });
 }
