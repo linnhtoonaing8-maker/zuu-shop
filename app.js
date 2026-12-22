@@ -718,7 +718,7 @@ async function placeOrder() {
       category: e.p.category, price: effPrice(e.p), qty: e.qty
     }));
     const orderNo = await createOrder(order, items, null);
-    lastOrder = { ...order, order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
+    lastOrder = { ...order, note: co.note.trim(), order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
     lastOrderItems = items.map(it => ({ ...it }));
     cart = {}; saveCart();
     co.transferType = null; co.transferAmount = ''; co.senderName = ''; co.txnLast6 = ''; co.amountEdited = false; co.method = null; co.terms = false;
@@ -735,6 +735,37 @@ async function placeOrder() {
 /* ============================================================
    CUSTOMER — Step 3: ဘောင်ချာ
    ============================================================ */
+/* ---------- Voucher helpers: ကောက်ခံငွေ + မှတ်ချက် ---------- */
+/* မှတ်ချက်ကို လိပ်စာနောက်မှာ " (မှတ်ချက်)" လို့ သိမ်းထားတယ် (column သီးသန့် မရှိ) */
+function orderNote(o) {
+  if (o.note) return String(o.note).trim();
+  const m = String(o.address || '').match(/\s\(([^()]*)\)\s*$/);
+  return m ? m[1].trim() : '';
+}
+function orderAddress(o) {
+  if (o.note || !orderNote(o)) return o.address;
+  return String(o.address).replace(/\s\([^()]*\)\s*$/, '');
+}
+/* ကောက်ခံရန် = total - paid (total ထဲ Deli ခ ပါပြီးသား၊ နှစ်ခါ မပေါင်းဘူး) */
+function collectInfo(o) {
+  const collect = Math.max(0, (o.total || 0) - (o.paid_amount || 0));
+  let sub;
+  if (collect <= 0) sub = 'ကောက်ခံရန် မရှိပါ';
+  else if (o.payment_method === 'full_product') sub = 'Deli ခပဲ ကျန်တယ်';
+  else sub = 'ပစ္စည်းကျန် ' + fmt(Math.max(0, (o.product_total || 0) - (o.paid_amount || 0))) + ' + Deli ခ ' + fmt(o.delivery_fee || 0);
+  return { collect, sub };
+}
+function collectBoxHTML(o) {
+  const c = collectInfo(o);
+  return '<div class="collect-box"><div class="cb-lbl">' + (c.collect > 0 ? 'Deli ကောက်ခံရမယ့်ငွေ' : 'ငွေရှင်းပြီး ✓') +
+    '</div><div class="cb-amt">' + fmt(c.collect) + ' ကျပ်</div>' +
+    '<div class="cb-sub">' + esc(c.sub) + '</div></div>';
+}
+function noteBoxHTML(o) {
+  const n = orderNote(o);
+  return n ? '<div class="note-box"><div class="nb-lbl">မှတ်ချက်</div><div>' + esc(n) + '</div></div>' : '';
+}
+
 function renderVoucher() {
   const o = lastOrder;
   if (!o) { navTo(1, true); return; }
@@ -748,7 +779,7 @@ function renderVoucher() {
       '<div class="v-row"><span>အမည်</span><span>' + esc(o.customer_name) + '</span></div>' +
       '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
       '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
-      '<div class="v-row"><span>လိပ်စာ</span><span style="text-align:right">' + esc(o.address) + '</span></div>' +
+      '<div class="v-row"><span>လိပ်စာ</span><span style="text-align:right">' + esc(orderAddress(o)) + '</span></div>' +
       '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
       '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
       '<div class="v-cat-head">မှာယူသည့်အမျိုးအစား</div>' +
@@ -761,6 +792,7 @@ function renderVoucher() {
       '<div class="v-row total"><span>စုစုပေါင်း</span><span>' + fmt(t.total) + ' ကျပ်</span></div>' +
       '<div class="v-row"><span>စရံ ပေးထား</span><span class="green">' + fmt(t.payNow) + ' ကျပ်</span></div>' +
       '<div class="v-row"><span>ကျန်ငွေ</span><b>' + fmt(t.remaining) + ' ကျပ်</b></div>' +
+      collectBoxHTML(o) + noteBoxHTML(o) +
     '</div>' +
     timelineHTML(o.status) +
     '<div class="order-notice">⚠️ ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ်<br>Order နံပါတ် <b>' + esc(o.order_no) + '</b> ကို မှတ်ထားပေးပါ</div>' +
@@ -781,7 +813,7 @@ function voucherPrintHTML(o, items) {
     '<div class="v-row"><span>အမည်</span><span>' + esc(o.customer_name) + '</span></div>' +
     '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
     '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
-    '<div class="v-row"><span>လိပ်စာ</span><span>' + esc(o.address) + '</span></div>' +
+    '<div class="v-row"><span>လိပ်စာ</span><span>' + esc(orderAddress(o)) + '</span></div>' +
     '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
     '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
     '<div style="border-top:1px dashed #000;margin:8px 0 4px;padding-top:6px;font-weight:800">မှာယူသည့်အမျိုးအစား</div>' +
@@ -792,6 +824,7 @@ function voucherPrintHTML(o, items) {
     '<div class="v-row"><span><b>စုစုပေါင်း</b></span><span><b>' + fmt(o.total) + ' ကျပ်</b></span></div>' +
     '<div class="v-row"><span>စရံ ပေးထား</span><span>' + fmt(o.paid_amount) + ' ကျပ်</span></div>' +
     '<div class="v-row"><span><b>ကျန်ငွေ</b></span><span><b>' + fmt(o.remaining) + ' ကျပ်</b></span></div></div>' +
+    collectBoxHTML(o) + noteBoxHTML(o) +
     '<div style="text-align:center;margin-top:10px;font-size:11px">ကျေးဇူးတင်ပါတယ် 🙏</div>';
 }
 function printVoucher(o, items) {
@@ -803,24 +836,41 @@ function printVoucher(o, items) {
 /* Draw the voucher on a canvas. W=640 is the PNG size; W=576 is the
    80mm thermal width (576 dots at 203dpi). Sizes scale with W/640 so the
    PNG output at 640 is exactly the same as before. */
-function drawVoucherCanvas(o, items, W) {
+function drawVoucherCanvas(o, items, W, forPrint) {
   const s = W / 640;
   const lineH = Math.round(42 * s), top = Math.round(30 * s), pad = Math.round(30 * s);
-  const rows = 14 + items.length;
   const c = document.createElement('canvas');
-  c.width = W; c.height = top + rows * lineH + Math.round(70 * s);
+  c.width = W;
   const x = c.getContext('2d');
+  const font = (w, px) => w + ' ' + Math.round(px * s) + 'px "Noto Sans Myanmar", sans-serif';
+  const wrap = (text, px) => {
+    x.font = font('700', px);
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const lines = []; let cur = '';
+    words.forEach(wd => {
+      const t = cur ? cur + ' ' + wd : wd;
+      if (x.measureText(t).width > W - pad * 2 && cur) { lines.push(cur); cur = wd; } else cur = t;
+    });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  };
+  const addrLines = wrap('လိပ်စာ: ' + orderAddress(o), 26);
+  const note = orderNote(o);
+  const noteLines = note ? wrap(note, 24) : [];
+  const collectH = Math.round(128 * s);
+  const rows = 14 + items.length + addrLines.length + (note ? noteLines.length + 1 : 0);
+  c.height = top + rows * lineH + collectH + Math.round(90 * s);
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
-  x.fillStyle = '#15803D'; x.font = '800 ' + Math.round(30 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillStyle = forPrint ? '#000' : '#15803D'; x.font = font('800', 30);
   x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + Math.round(10 * s));
-  x.fillStyle = '#000'; x.font = '700 ' + Math.round(20 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.fillStyle = '#000'; x.font = font('700', 20);
   x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + Math.round(42 * s));
-  x.fillStyle = '#000'; x.font = '800 ' + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.font = font('800', 26);
   x.fillText(o.order_no, W / 2, top + Math.round(84 * s));
-  x.textAlign = 'left'; x.font = '700 ' + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  x.textAlign = 'left';
   let y = top + Math.round(130 * s);
   const row = (a, b, bold) => {
-    x.font = (bold ? '800 ' : '700 ') + Math.round(26 * s) + 'px "Noto Sans Myanmar", sans-serif';
+    x.font = font(bold ? '800' : '700', 26);
     x.fillText(a, pad, y);
     x.textAlign = 'right'; x.fillText(b, W - pad, y); x.textAlign = 'left';
     y += lineH;
@@ -828,9 +878,11 @@ function drawVoucherCanvas(o, items, W) {
   row('အမည်', o.customer_name);
   row('ဖုန်း', o.customer_phone);
   row('မြို့နယ်', o.township);
+  x.font = font('700', 26);
+  addrLines.forEach(l => { x.fillText(l, pad, y); y += lineH; });
   row('ငွေရှင်းနည်း', PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method);
   row('မှာယူချိန်', fmtDate(o.created_at));
-  y += Math.round(6 * s); x.font = '800 ' + Math.round(24 * s) + 'px "Noto Sans Myanmar", sans-serif';
+  y += Math.round(6 * s); x.font = font('800', 24);
   x.fillText('မှာယူသည့်အမျိုးအစား', pad, y); y += lineH;
   items.forEach(it => row(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်'));
   y += Math.round(4 * s);
@@ -840,9 +892,37 @@ function drawVoucherCanvas(o, items, W) {
   row('စုစုပေါင်း', fmt(o.total) + ' ကျပ်', true);
   row('စရံ ပေးထား', fmt(o.paid_amount) + ' ကျပ်');
   row('ကျန်ငွေ', fmt(o.remaining) + ' ကျပ်', true);
+  /* ကောက်ခံငွေ အကွက်ကြီး (print မှာ အမည်း၊ PNG မှာ အစိမ်း) */
+  const ci = collectInfo(o);
+  const boxY = y - Math.round(26 * s);
+  x.fillStyle = forPrint ? '#000' : '#15803D';
+  x.beginPath();
+  if (x.roundRect) x.roundRect(pad, boxY, W - pad * 2, collectH, Math.round(14 * s));
+  else x.rect(pad, boxY, W - pad * 2, collectH);
+  x.fill();
+  x.fillStyle = '#fff'; x.textAlign = 'center';
+  x.font = font('700', 22);
+  x.fillText(ci.collect > 0 ? 'Deli ကောက်ခံရမယ့်ငွေ' : 'ငွေရှင်းပြီး ✓', W / 2, boxY + Math.round(36 * s));
+  x.font = font('800', 40);
+  x.fillText(fmt(ci.collect) + ' ကျပ်', W / 2, boxY + Math.round(82 * s));
+  x.font = font('700', 20);
+  x.fillText(ci.sub, W / 2, boxY + Math.round(112 * s));
+  x.textAlign = 'left';
+  y = boxY + collectH + Math.round(40 * s);
+  if (note) {
+    const nbH = (noteLines.length + 1) * lineH + Math.round(14 * s);
+    x.strokeStyle = '#000'; x.lineWidth = Math.max(1, Math.round(2 * s));
+    x.beginPath();
+    if (x.roundRect) x.roundRect(pad, y - Math.round(30 * s), W - pad * 2, nbH, Math.round(12 * s));
+    else x.rect(pad, y - Math.round(30 * s), W - pad * 2, nbH);
+    x.stroke();
+    x.fillStyle = '#000'; x.font = font('800', 24);
+    x.fillText('မှတ်ချက်', pad + Math.round(14 * s), y); y += lineH;
+    x.font = font('700', 24);
+    noteLines.forEach(l => { x.fillText(l, pad + Math.round(14 * s), y); y += lineH; });
+  }
   return c;
 }
-
 function downloadVoucherPNG(o, items) {
   const c = drawVoucherCanvas(o, items, 1152);
   const a = document.createElement('a');
@@ -864,7 +944,7 @@ function canShareFiles() {
 }
 
 async function shareVoucherPNG(o, items) {
-  const c = drawVoucherCanvas(o, items, 1152);
+  const c = drawVoucherCanvas(o, items, 1152, true);
   const blob = await new Promise(res => c.toBlob(res, 'image/png'));
   if (!blob) { downloadVoucherPNG(o, items); return false; }
   const file = new File([blob], o.order_no + '.png', { type: 'image/png' });
@@ -946,7 +1026,7 @@ function escPosRasterFromImageData(W, H, d) {
 
 /* Voucher canvas (576 dots wide) -> ESC/POS raster bytes. */
 function voucherEscPosBytes(o, items) {
-  const c = drawVoucherCanvas(o, items, 576);
+  const c = drawVoucherCanvas(o, items, 576, true);
   const x = c.getContext('2d');
   const img = x.getImageData(0, 0, c.width, c.height);
   return escPosRasterFromImageData(c.width, c.height, img.data);
