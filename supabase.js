@@ -90,7 +90,7 @@ async function createOrder(order, items, receiptFile) {
   // ဒီဘက်က ပို့တဲ့ စုစုပေါင်းတွေကို server က မယုံဘူး (Audit Fix #2)။
   // နံပါတ် ထပ်မိရင် (23505) နံပါတ်အသစ်နဲ့ သူ့ဘာသာ ပြန်ကြိုးစားမယ် (၅ ခါ ထိ)။
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { error } = await sb.rpc('create_order', {
+    const { data, error } = await sb.rpc('create_order', {
       p_order_no: orderNo,
       p_customer_name: order.customer_name,
       p_customer_phone: normPhone(order.customer_phone),
@@ -104,11 +104,19 @@ async function createOrder(order, items, receiptFile) {
       p_bus_gate: order.bus_gate || '',
       p_items: (items || []).map(it => ({ product_id: it.product_id, qty: it.qty }))
     });
-    if (!error) return orderNo;
+    if (!error) {
+      // SQL အသစ် run ပြီးရင် server totals (jsonb) ပြန်လာတယ်။
+      // မ� run ရသေးရင် အရင်လို order_no စာသားပဲ ပြန်လာလို့ server=null
+      // ဖြစ်ပြီး ဘောင်ချာက client တွက်တာ ဆက်သုံးမယ်။
+      return { orderNo, server: (data && typeof data === 'object') ? data : null };
+    }
     const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
     if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
     if (/TOO_MANY_ORDERS/.test(error.message || '')) {
       throw new Error('အော်ဒါ အများကြီး တင်ထားပြီးပါပြီ — ခဏနေမှ ထပ်ကြိုးစားပေးပါ');
+    }
+    if (/TRANSFER_AMOUNT_MISMATCH/.test(error.message || '')) {
+      throw new Error('လွှဲလိုက်တဲ့ ပမာဏ မကိုက်ပါ — လွှဲရမယ့်ငွေ အတိအကျကို ပြန်စစ်ပြီး ဖြည့်ပေးပါ');
     }
     if (/PRODUCT_UNAVAILABLE/.test(error.message || '')) {
       throw new Error('ရွေးထားတဲ့ ပစ္စည်း ကုန်သွားပါပြီ — page ကို refresh လုပ်ပြီး ပြန်ရွေးပေးပါ');

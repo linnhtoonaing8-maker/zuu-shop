@@ -543,6 +543,7 @@ function renderCheckout() {
     const t = TOWNSHIPS.find(x => x.name === co.township);
     $('#townNote').textContent = t && t.note ? '🕐 ' + t.note : '';
     refreshTotals();
+    syncTransferAmount();
     validateCheckout();
   });
   document.querySelectorAll('.pay-opt').forEach(b =>
@@ -554,6 +555,7 @@ function renderCheckout() {
       $('#fGate').classList.toggle('hidden', !isGate);
       renderPayDetail();
       refreshTotals();
+      co.amountEdited = false; // နည်းပြောင်းရင် ပမာဏကို payNow အသစ်နဲ့ ပြန်ဖြည့်
       syncTransferAmount();
       validateCheckout();
     }));
@@ -660,11 +662,17 @@ function validateCheckout() {
   addrField.classList.toggle('invalid', !okAddr);
   const okMethod = !!co.method;
   const amt = parseInt(co.transferAmount, 10);
-  const okAmount = Number.isFinite(amt) && amt > 0;
+  const payNow = totals().payNow;
+  // လွှဲငွေက ပေးရမယ့်ငွေ (payNow) နဲ့ အတိအကျ ကိုက်ရမယ် (Audit H1)
+  const okAmount = okMethod && Number.isFinite(amt) && amt === payNow;
   const okSender = co.senderName.trim().length > 0;
   const okTxn = /^\d{6}$/.test(co.txnLast6);
   const okTransfer = !!(co.transferType && okAmount && okSender && okTxn);
   $('#fAmount').classList.toggle('invalid', !okAmount);
+  const amtErr = $('#fAmount .field-error');
+  if (amtErr) amtErr.textContent = okMethod
+    ? 'လွှဲရမယ့်ငွေ ' + fmt(payNow) + ' ကျပ် အတိအကျ ဖြည့်ပေးပါ'
+    : 'ငွေပမာဏ ဖြည့်ပေးပါ';
   $('#fSender').classList.toggle('invalid', !okSender);
   $('#fTxn').classList.toggle('invalid', !okTxn);
   const infoDone = okName && okPhone && okTown && okAddr;
@@ -680,6 +688,7 @@ function validateCheckout() {
   if (hint) {
     hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
       (!okMethod ? 'ငွေရှင်းနည်း ရွေးပေးပါ' :
+      !okAmount ? 'လွှဲလိုက်တဲ့ ပမာဏက ' + fmt(payNow) + ' ကျပ် အတိအကျ ဖြစ်ရပါမယ်' :
       !transferDone ? 'လွှဲပြီးကြောင်း အချက်အလက် (အမျိုးအစား / ပမာဏ / နာမည် / ID ၆ လုံး) ဖြည့်ပေးပါ' :
       !co.terms ? 'စည်းကမ်း သဘောတူဖို့ အမှန်ခြစ်ပေးပါ' :
       'အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
@@ -717,9 +726,23 @@ async function placeOrder() {
       product_id: e.p.id, product_name: e.p.name,
       category: e.p.category, price: effPrice(e.p), qty: e.qty
     }));
-    const orderNo = await createOrder(order, items, null);
+    const res = await createOrder(order, items, null);
+    const orderNo = res.orderNo;
     lastOrder = { ...order, note: co.note.trim(), order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
     lastOrderItems = items.map(it => ({ ...it }));
+    // Server က ပြန်ပေးတဲ့ အစစ်ဈေးတွေရှိရင် ဘောင်ချာမှာ အဲဒါပဲ သုံး (Audit H2)
+    if (res.server) {
+      const sv = res.server;
+      ['product_total','delivery_fee','total','paid_amount','remaining'].forEach(k => {
+        if (Number.isFinite(sv[k])) lastOrder[k] = sv[k];
+      });
+      if (Array.isArray(sv.items) && sv.items.length) {
+        lastOrderItems = sv.items.map(it => ({
+          product_name: it.product_name, category: it.category,
+          price: it.price, qty: it.qty
+        }));
+      }
+    }
     cart = {}; saveCart();
     co.transferType = null; co.transferAmount = ''; co.senderName = ''; co.txnLast6 = ''; co.amountEdited = false; co.method = null; co.terms = false;
     navTo(3, false);
