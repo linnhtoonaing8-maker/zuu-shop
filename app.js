@@ -58,6 +58,10 @@ let prepDone = {};        // ပြင်ဆင်ရန် ✓ မှတ်ထ�
 let printTab = 'new';
 let adminOrders = [];
 let adminProducts = [];
+let adminDataLoaded = false;  // Admin data ဖတ်ပြီးပြီလား (session နဲ့ ဝင်ရင် အလွတ် မပြအောင်)
+let adminLoading = false;
+let adminChecked = false;   // session စစ်ပြီးပြီလား
+let adminLoadError = '';
 let trackResult = null;
 let trackError = '';
 let detailsOpen = {};     // productId -> bool
@@ -158,6 +162,14 @@ function totals() {
   return { pt, fee, total, payNow, remaining };
 }
 
+/* ---------- Timeout: network ကြာရင် spinner ကပ်မနေအောင် ---------- */
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('အချိန်ကြာနေပါတယ် — အင်တာနက် စစ်ပြီး ပြန်ကြိုးစားပါ')), ms))
+  ]);
+}
+
 /* ---------- Routing ---------- */
 function isAdminHash() {
   const h = (location.hash || '').toLowerCase().replace(/\/+$/, '');
@@ -168,7 +180,7 @@ function goCustomer() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route = 'customer'; step = 1; render();
 }
-window.addEventListener('hashchange', () => { route = isAdminHash() ? 'admin' : 'customer'; render(); });
+window.addEventListener('hashchange', () => { route = isAdminHash() ? 'admin' : 'customer'; render(); if (route === 'admin') ensureAdminData(); });
 
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', init);
@@ -203,18 +215,21 @@ async function init() {
   $('#privacyFooterLink').addEventListener('click', e => { e.preventDefault(); openPrivacyModal(); });
 
   route = isAdminHash() ? 'admin' : 'customer';
+  if (route === 'admin') render();  // Admin ဆို loading အရင်ပြ (blank မဖြစ်အောင်)
   // အရင် ဝင်ဖူးတဲ့ ဝယ်သူ — သိမ်းထားတဲ့ ပစ္စည်းစာရင်း အရင်ပြ၊ နောက်မှ အသစ် ပြန်ယူ
   const cached = route === 'customer' ? readCache() : null;
   if (cached) {
     PRODUCTS = cached.products; TOWNSHIPS = cached.townships; SETTINGS = cached.settings;
     render();
   }
-  adminUser = await getAdminUser().catch(() => null);
+  adminUser = await withTimeout(getAdminUser(), 10000).catch(() => null);
+  adminChecked = true;
+  if (route === 'admin') { render(); ensureAdminData(); }
   await loadData(!!cached);
   if (cached) {
     // checkout ရောက်နေရင် form မပျက်အောင် ပြန်မဆွဲဘူး — data ပဲ အသစ်ဖြစ်သွားမယ်
     if (route === 'customer' && step === 1) { renderProducts(); renderCartBar(); }
-  } else {
+  } else if (route !== 'admin') {
     render();
   }
 }
@@ -1215,8 +1230,43 @@ function renderAccountForm() {
    ADMIN
    ============================================================ */
 function renderAdmin() {
-  if (!adminUser) { renderAdminLogin(); return; }
+  if (!adminUser) {
+    // session စစ်နေတုန်း (init အစ) ဆို login form မပြဘဲ loading ပြမယ်
+    if (!adminChecked) { renderAdminLoading(); return; }
+    renderAdminLogin(); return;
+  }
+  if (adminLoading === true) { renderAdminLoading(); return; }
+  if (!adminDataLoaded && adminLoadError) { renderAdminLoadError(); return; }
   renderAdminDashboard();
+}
+
+function renderAdminLoading() {
+  app().innerHTML = '<div class="page"><div class="loading-wrap"><div class="spinner"></div>' +
+    '<div class="loading-title">Admin data တင်နေပါတယ်…</div>' +
+    '<div class="loading-sub">ခဏစောင့်ပေးပါနော်</div></div></div>';
+}
+
+function renderAdminLoadError() {
+  app().innerHTML = '<div class="page" style="max-width:480px"><div class="card">' +
+    '<div class="section-title">⚠️ Admin data တင်လို့ မရပါ</div>' +
+    '<p class="muted small" style="margin-bottom:12px">' + esc(adminLoadError) + '</p>' +
+    '<button class="btn" id="admRetryBtn">🔄 ပြန်ကြိုးစားမယ်</button>' +
+    '<button class="btn btn-ghost mt" id="admBackBtn2">← ဝယ်သူ စာမျက်နှာသို့</button>' +
+    '</div></div>';
+  $('#admRetryBtn').addEventListener('click', () => { adminLoadError = ''; ensureAdminData(true); });
+  $('#admBackBtn2').addEventListener('click', goCustomer);
+}
+
+/* Admin ဝင်တိုင်း data မဖတ်ရသေးရင် ဖတ်ပေးတယ် (session restore အပါအဝင်) */
+async function ensureAdminData(force) {
+  if (!adminUser || adminLoading === true) return;
+  if (adminDataLoaded && !force) return;
+  adminLoading = true; adminLoadError = '';
+  if (route === 'admin') renderAdmin();
+  const ok = await refreshAdminData();
+  adminLoading = false;
+  if (!ok && !adminDataLoaded) adminLoadError = 'အင်တာနက် ချိတ်ဆက်မှု စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
+  if (route === 'admin') renderAdmin();
 }
 
 function renderAdminLogin() {
@@ -1240,8 +1290,11 @@ function renderAdminLogin() {
     btn.disabled = true; btn.textContent = 'ဝင်နေပါတယ်…';
     try {
       adminUser = await adminSignIn(email, pass);
-      await refreshAdminData();
-      renderAdminDashboard();
+      adminLoading = true; renderAdminLoading();
+      const ok = await refreshAdminData();
+      adminLoading = false;
+      if (!ok) adminLoadError = 'အင်တာနက် ချိတ်ဆက်မှု စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
+      renderAdmin();
     } catch (e) {
       errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'ဝင်လို့ မရပါ — Email/Password စစ်ပေးပါ') + '</div>';
       btn.disabled = false; btn.textContent = 'Admin အနေနဲ့ ဝင်မယ်';
@@ -1253,11 +1306,15 @@ function renderAdminLogin() {
 
 async function refreshAdminData() {
   try {
-    const [o, p, s] = await Promise.all([loadOrders(), loadProducts(), loadSettings()]);
+    const [o, p, s] = await withTimeout(
+      Promise.all([loadOrders(), loadProducts(), loadSettings()]), 20000);
     adminOrders = o; adminProducts = p; SETTINGS = s;
+    adminDataLoaded = true; adminLoadError = '';
+    return true;
   } catch (e) {
     console.error(e);
-    toast('Admin data ဖတ်လို့ မရပါ — ' + (e.message || ''));
+    if (adminDataLoaded) toast('Admin data အသစ် ဖတ်လို့ မရပါ — အင်တာနက် စစ်ပေးပါ');
+    return false;
   }
 }
 
@@ -1269,7 +1326,8 @@ function renderAdminDashboard() {
     '<div class="page">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
       '<h2 style="font-size:19px;color:var(--green)">Admin — ' + esc(shopName()) + '</h2>' +
-      '<button class="mini-btn" id="admOutBtn">ထွက်မယ်</button>' +
+      '<span><button class="mini-btn" id="admRefreshBtn">🔄 ပြန်ဖတ်မယ်</button> ' +
+      '<button class="mini-btn" id="admOutBtn">ထွက်မယ်</button></span>' +
     '</div>' +
     '<div class="stats-row">' +
       '<div class="stat"><b>' + adminOrders.length + '</b><span>အော်ဒါ</span></div>' +
@@ -1285,7 +1343,15 @@ function renderAdminDashboard() {
     '<div id="adminTabBody"></div>' +
     '</div>';
   $('#admOutBtn').addEventListener('click', async () => {
-    await adminSignOut(); adminUser = null; goCustomer();
+    await adminSignOut(); adminUser = null; adminDataLoaded = false; adminOrders = []; adminProducts = []; goCustomer();
+  });
+  $('#admRefreshBtn').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = 'ဖတ်နေပါတယ်…';
+    const ok = await refreshAdminData();
+    if (route === 'admin') renderAdminDashboard();
+    toast(ok ? 'အသစ် ပြန်ဖတ်ပြီးပါပြီ ✅' : 'ဖတ်လို့ မရပါ — အင်တာနက် စစ်ပေးပါ');
   });
   document.querySelectorAll('.admin-tab').forEach(b =>
     b.addEventListener('click', () => { adminTab = b.dataset.tab; renderAdminDashboard(); }));
@@ -1351,8 +1417,9 @@ function bindOrderAction(btn) {
     const o = adminOrders.find(x => x.id === id);
     if (!o || btn.disabled) return;
     // ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန် — server ကို သွားတဲ့ လုပ်ဆောင်ချက် (confirm/advance/reprint) တွေမှာ နှိပ်တာနဲ့ ခလုတ် ပိတ်မယ်
-    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint');
-    if (guarded) btn.disabled = true;
+    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel');
+    const origText = btn.textContent;
+    if (guarded) { btn.disabled = true; btn.textContent = 'လုပ်နေပါတယ်…'; }
     try {
       if (act === 'confirm') {
         await updateOrderStatus(id, 'confirmed');
@@ -1367,7 +1434,7 @@ function bindOrderAction(btn) {
         renderAdminDashboard();
         toast('အခြေအနေ ပြောင်းပြီးပါပြီ — ' + STATUS_LABELS[next]);
       } else if (act === 'cancel') {
-        if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) return;
+        if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'cancelled');
         o.status = 'cancelled';
         renderAdminDashboard();
@@ -1375,12 +1442,12 @@ function bindOrderAction(btn) {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
         await printVoucherSmart(o, o.order_items || []);
-        btn.disabled = false;   // reprint က re-render မလုပ်လို့ ပြန်ဖွင့်ပေးမယ်
+        btn.disabled = false; btn.textContent = origText;   // reprint က re-render မလုပ်လို့ ပြန်ဖွင့်ပေးမယ်
       } else if (act === 'receipt') {
         openAdminVoucher(o, true);
       }
     } catch (e) {
-      if (guarded) btn.disabled = false;
+      if (guarded) { btn.disabled = false; btn.textContent = origText; }
       alert('မရပါ — ' + (e.message || ''));
     }
   });
@@ -1400,14 +1467,14 @@ async function openAdminVoucher(o, scrollReceipt) {
   $('#mPrint').addEventListener('click', async () => {
     const pb = $('#mPrint');
     if (!pb || pb.disabled) return;
-    pb.disabled = true;   // Print နှစ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
+    pb.disabled = true; pb.textContent = 'Print ထုတ်နေပါတယ်…';   // Print နှစ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
     try {
       const ok = await printVoucherSmart(o, items);
       if (ok && !o.printed) {
         try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
       }
     } finally {
-      pb.disabled = false;
+      pb.disabled = false; pb.textContent = '🖨️ Print ထုတ်မယ်';
     }
   });
   $('#mPng').addEventListener('click', () => downloadVoucherPNG(o, items));
@@ -1583,6 +1650,38 @@ function renderSalesReport() {
     b.addEventListener('click', () => { salesPeriod = b.dataset.period; renderSalesReport(); }));
 }
 
+/* အစဉ် save — ဆက်တိုက်နှိပ်ရင် စုပြီး တစ်ခါတည်း save (debounce)။
+   ပြောင်းတဲ့ ပစ္စည်းတွေပဲ update လုပ်တယ် (အကုန်လုံး မဟုတ်ဘူး)။ */
+let orderSaveTimer = null;
+let orderSavePending = {};   // id -> sort_order
+let orderSaveBackup = null;  // fail ရင် ပြန်ထားဖို့
+function queueOrderSave(changed) {
+  if (!orderSaveBackup) {
+    orderSaveBackup = {};
+    adminProducts.forEach(p => { orderSaveBackup[p.id] = p.sort_order; });
+    // backup က ရွှေ့ပြီးမှ ယူတာမို့ ပြောင်းတဲ့ ၂ ခုကို အရင်တန်ဖိုး ပြန်တွက်ထား
+    const a = changed[0], b = changed[1];
+    orderSaveBackup[a.id] = b.sort_order;
+    orderSaveBackup[b.id] = a.sort_order;
+  }
+  changed.forEach(p => { orderSavePending[p.id] = p.sort_order; });
+  clearTimeout(orderSaveTimer);
+  orderSaveTimer = setTimeout(async () => {
+    const list = Object.keys(orderSavePending).map(id => ({ id, sort_order: orderSavePending[id] }));
+    const backup = orderSaveBackup;
+    orderSavePending = {}; orderSaveBackup = null;
+    try {
+      await saveProductOrder(list);
+      toast('အစဉ် သိမ်းပြီးပါပြီ ✅');
+    } catch (e) {
+      adminProducts.forEach(p => { if (backup[p.id] !== undefined) p.sort_order = backup[p.id]; });
+      PRODUCTS = adminProducts.filter(p => p.active);
+      if (route === 'admin') renderAdminDashboard();
+      alert('အစဉ် သိမ်းမရပါ — အရင်အတိုင်း ပြန်ထားလိုက်ပါတယ်။ ' + (e.message || ''));
+    }
+  }, 600);
+}
+
 /* ---------- Admin: Products ---------- */
 function renderAdminProducts() {
   const body = $('#adminTabBody');
@@ -1624,10 +1723,13 @@ function renderAdminProducts() {
       '</div>'
     ).join('') : '<div class="muted">ပစ္စည်း မရှိသေးပါ</div>');
 
-  $('#npAdd').addEventListener('click', async () => {
+  $('#npAdd').addEventListener('click', async (e) => {
+    const addBtn = e.currentTarget;
+    if (addBtn.disabled) return;
     const name = $('#npName').value.trim();
     const price = parseInt($('#npPrice').value, 10);
     if (!name || !price || price <= 0) { alert('အမည် + ဈေးနှုန်း မှန်အောင် ဖြည့်ပေးပါ'); return; }
+    addBtn.disabled = true; addBtn.textContent = 'ထည့်နေပါတယ်…';
     try {
       const maxOrder = Math.max(0, ...adminProducts.map(p => p.sort_order || 0));
       const disc = Math.max(0, Math.min(90, parseInt($('#npDisc').value, 10) || 0));
@@ -1640,47 +1742,52 @@ function renderAdminProducts() {
       PRODUCTS = adminProducts.filter(p => p.active);
       renderAdminDashboard();
       toast('ပစ္စည်း ထည့်ပြီးပါပြီ ✅');
-    } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+    } catch (e) { addBtn.disabled = false; addBtn.textContent = 'ပစ္စည်း ထည့်မယ်'; alert('မရပါ — ' + (e.message || '')); }
   });
   body.querySelectorAll('[data-del]').forEach(b =>
     b.addEventListener('click', async () => {
-      if (!confirm('ဒီပစ္စည်းကို ဖျက်မလား?')) return;
+      if (b.disabled || !confirm('ဒီပစ္စည်းကို ဖျက်မလား?')) return;
+      b.disabled = true; b.textContent = 'ဖျက်နေပါတယ်…';
       try {
         await deleteProduct(b.dataset.del);
         await refreshAdminData();
         PRODUCTS = adminProducts.filter(p => p.active);
         renderAdminDashboard();
-      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+      } catch (e) { b.disabled = false; b.textContent = 'ဖျက်မယ်'; alert('မရပါ — ' + (e.message || '')); }
     }));
   body.querySelectorAll('[data-mv]').forEach(b =>
-    b.addEventListener('click', async () => {
+    b.addEventListener('click', () => {
       const sorted = adminProducts.slice().sort((a, c) => (a.sort_order || 0) - (c.sort_order || 0));
       const idx = sorted.findIndex(p => p.id === b.dataset.id);
       const j = idx + parseInt(b.dataset.mv, 10);
       if (j < 0 || j >= sorted.length) return;
+      // ချက်ချင်း screen မှာ ရွှေ့ပြ (optimistic) — DB save က နောက်ကွယ်မှာ
       const tmp = sorted[idx].sort_order;
       sorted[idx].sort_order = sorted[j].sort_order;
       sorted[j].sort_order = tmp;
-      try {
-        await saveProductOrder(sorted.map(p => ({ id: p.id, sort_order: p.sort_order })));
-        await refreshAdminData();
-        PRODUCTS = adminProducts.filter(p => p.active);
-        renderAdminDashboard();
-      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+      PRODUCTS = adminProducts.filter(p => p.active);
+      renderAdminDashboard();
+      queueOrderSave([sorted[idx], sorted[j]]);
     }));
   // Stock ခလုတ် — နှိပ်လိုက်တာနဲ့ ရှိတယ် / ကုန်သွားပြီ ပြောင်းတယ်
   body.querySelectorAll('[data-stock]').forEach(b =>
     b.addEventListener('click', async () => {
       const p = adminProducts.find(x => x.id === b.dataset.stock);
-      if (!p) return;
+      if (!p || b.disabled) return;
       const newVal = p.in_stock === false; // ကုန်နေရင် ပြန်ဖွင့်, ရှိနေရင် ကုန်အောင် ပိတ်
+      b.disabled = true; b.textContent = 'လုပ်နေပါတယ်…';
+      p.in_stock = newVal;  // ချက်ချင်း screen မှာ ပြောင်း
+      PRODUCTS = adminProducts.filter(x => x.active);
+      renderAdminDashboard();
       try {
         await updateProduct(p.id, { in_stock: newVal });
-        await refreshAdminData();
-        PRODUCTS = adminProducts.filter(p => p.active);
-        renderAdminDashboard();
         toast(newVal ? 'ပစ္စည်း ပြန်ရောင်းပါပြီ ✅' : 'ကုန်သွားပြီ လို့ သတ်မှတ်ပြီးပါပြီ');
-      } catch (e) { alert('မရပါ — ' + (e.message || '')); }
+      } catch (e) {
+        p.in_stock = !newVal;  // fail ရင် အရင်အတိုင်း ပြန်ထား
+        PRODUCTS = adminProducts.filter(x => x.active);
+        renderAdminDashboard();
+        alert('မရပါ — ' + (e.message || ''));
+      }
     }));
   // လျော့ဈေး % — ရိုက်နေတုန်း ရောင်းဈေး preview ပြမယ်၊ သိမ်းမှ ပြောင်းမယ်
   body.querySelectorAll('[data-disc-in]').forEach(inp =>
@@ -1697,14 +1804,14 @@ function renderAdminProducts() {
       const inp = body.querySelector('[data-disc-in="' + b.dataset.discSave + '"]');
       if (!p || !inp || b.disabled) return;
       const d = Math.max(0, Math.min(90, parseInt(inp.value, 10) || 0));
-      b.disabled = true;
+      b.disabled = true; b.textContent = 'သိမ်းနေပါတယ်…';
       try {
         await updateProduct(p.id, { discount_percent: d });
-        await refreshAdminData();
+        p.discount_percent = d;
         PRODUCTS = adminProducts.filter(x => x.active);
         renderAdminDashboard();
         toast(d > 0 ? 'လျော့ဈေး ' + d + '% သတ်မှတ်ပြီးပါပြီ ✅' : 'လျော့ဈေး ဖျက်ပြီးပါပြီ ✅');
-      } catch (e) { b.disabled = false; alert('မရပါ — ' + (e.message || '')); }
+      } catch (e) { b.disabled = false; b.textContent = 'သိမ်းမယ်'; alert('မရပါ — ' + (e.message || '')); }
     }));
 }
 

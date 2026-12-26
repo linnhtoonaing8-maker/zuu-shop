@@ -154,8 +154,10 @@ async function adminSignOut() {
 }
 
 async function getAdminUser() {
-  const { data } = await sb.auth.getUser();
-  const u = data?.user;
+  // getSession က local မှာ သိမ်းထားတဲ့ session ကို ဖတ်တာမို့ မြန်တယ်။
+  // getUser က server ကို လှမ်းစစ်ရလို့ network နှေးရင် Admin blank ကြာတယ်။
+  const { data } = await sb.auth.getSession();
+  const u = data?.session?.user;
   if (u && (u.email || '').toLowerCase() === ADMIN_EMAIL) return u;
   return null;
 }
@@ -223,11 +225,11 @@ async function deleteProduct(id) {
 
 /* အစဉ် ပြင်: [{id, sort_order}, ...] */
 async function saveProductOrder(list) {
-  for (const item of list) {
-    const { error } = await sb.from('products')
-      .update({ sort_order: item.sort_order }).eq('id', item.id);
-    if (error) throw error;
-  }
+  // တစ်ခုချင်း စောင့်မနေဘဲ အပြိုင် ပို့တယ် (ပြောင်းတဲ့ ပစ္စည်းတွေပဲ လာတယ်)
+  const results = await Promise.all(list.map(item =>
+    sb.from('products').update({ sort_order: item.sort_order }).eq('id', item.id)));
+  const bad = results.find(r => r.error);
+  if (bad) throw bad.error;
 }
 
 /* ---------------- Admin: ဆက်တင် ---------------- */
