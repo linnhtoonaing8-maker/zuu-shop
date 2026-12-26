@@ -1655,15 +1655,8 @@ function renderSalesReport() {
 let orderSaveTimer = null;
 let orderSavePending = {};   // id -> sort_order
 let orderSaveBackup = null;  // fail ရင် ပြန်ထားဖို့
-function queueOrderSave(changed) {
-  if (!orderSaveBackup) {
-    orderSaveBackup = {};
-    adminProducts.forEach(p => { orderSaveBackup[p.id] = p.sort_order; });
-    // backup က ရွှေ့ပြီးမှ ယူတာမို့ ပြောင်းတဲ့ ၂ ခုကို အရင်တန်ဖိုး ပြန်တွက်ထား
-    const a = changed[0], b = changed[1];
-    orderSaveBackup[a.id] = b.sort_order;
-    orderSaveBackup[b.id] = a.sort_order;
-  }
+function queueOrderSave(changed, backupBefore) {
+  if (!orderSaveBackup) orderSaveBackup = backupBefore;
   changed.forEach(p => { orderSavePending[p.id] = p.sort_order; });
   clearTimeout(orderSaveTimer);
   orderSaveTimer = setTimeout(async () => {
@@ -1761,13 +1754,21 @@ function renderAdminProducts() {
       const idx = sorted.findIndex(p => p.id === b.dataset.id);
       const j = idx + parseInt(b.dataset.mv, 10);
       if (j < 0 || j >= sorted.length) return;
-      // ချက်ချင်း screen မှာ ရွှေ့ပြ (optimistic) — DB save က နောက်ကွယ်မှာ
-      const tmp = sorted[idx].sort_order;
-      sorted[idx].sort_order = sorted[j].sort_order;
-      sorted[j].sort_order = tmp;
+      // ချက်ချင်း screen မှာ ရွှေ့ပြ (optimistic) — DB save က နောက်ကွယ်မှာ။
+      // sort_order တန်ဖိုး ထပ်နေရင် swap က မရွေ့ဘူး၊ ဒါကြောင့် အကုန်လုံးကို
+      // 10, 20, 30… ပြန်နံပါတ်တပ်ပြီး ပြောင်းတာတွေပဲ save တယ်။
+      const backupBefore = {};
+      adminProducts.forEach(p => { backupBefore[p.id] = p.sort_order; });
+      const moved = sorted.splice(idx, 1)[0];
+      sorted.splice(j, 0, moved);
+      const changed = [];
+      sorted.forEach((p, i) => {
+        const v = (i + 1) * 10;
+        if (p.sort_order !== v) { p.sort_order = v; changed.push(p); }
+      });
       PRODUCTS = adminProducts.filter(p => p.active);
       renderAdminDashboard();
-      queueOrderSave([sorted[idx], sorted[j]]);
+      queueOrderSave(changed, backupBefore);
     }));
   // Stock ခလုတ် — နှိပ်လိုက်တာနဲ့ ရှိတယ် / ကုန်သွားပြီ ပြောင်းတယ်
   body.querySelectorAll('[data-stock]').forEach(b =>
