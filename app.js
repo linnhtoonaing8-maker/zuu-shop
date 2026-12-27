@@ -367,7 +367,10 @@ function renderProducts() {
     catBody = '<div class="grid">' + shown.map(productCardHTML).join('') + '</div>';
     const rest = list.length - shown.length;
     if (rest > 0) {
-      catBody += '<div class="load-more-wrap"><button class="btn btn-outline" id="loadMoreBtn">⬇️ ပိုကြည့်မယ် • နောက် ' + rest + ' ခု ကျန်တယ်</button></div>';
+      const moreLabel = category === 'beauty'
+        ? '⬇️ အလှတွေ ကျန်သေးတယ် ✨ · နောက် ' + rest + ' ခု'
+        : '⬇️ အရသာတွေ ကျန်သေးတယ် 😋 · နောက် ' + rest + ' ခု';
+      catBody += '<div class="load-more-wrap"><button class="btn btn-outline" id="loadMoreBtn">' + moreLabel + '</button></div>';
     }
   } else if (category === 'food') {
     catBody = '<div class="coming-soon"><div class="big">🍲</div><b>ပစ္စည်း မရှိသေးပါ</b>မကြာမီ ပစ္စည်းတွေ ထည့်ပေးပါမယ်</div>';
