@@ -64,9 +64,11 @@ let lastOrderItems = [];
 let route = 'customer';   // 'customer' | 'admin'
 let adminUser = null;
 let adminTab = 'orders';
-let reportSub = 'prep';   // စာရင်း tab: 'prep' ပြင်ဆင်ရန် | 'sales' အရောင်း
+let reportSub = 'prep';   // စာရင်း tab: 'prep' ပြင်ဆင်ရန် | 'sales' အရောင်း | 'dayclose' နေ့ပိတ်
 let salesPeriod = 'today';
 let prepDone = {};        // ပြင်ဆင်ရန် ✓ မှတ်ထားတာ (product_name -> bool)
+let dayCloseDate = '';    // နေ့ပိတ်စာရင်း ရက်စွဲ (YYYY-MM-DD, ရန်ကုန်ရက်) — '' ဆို ဒီနေ့
+let dayCloseDone = {};    // နေ့ပိတ် ✓ မှတ်ထားတာ (date|product_name -> bool)
 let printTab = 'new';
 let adminOrders = [];
 let blockedPhones = [];      // ပိတ်ထားတဲ့ ဖုန်းနံပါတ်တွေ [{phone, created_at}]
@@ -1389,8 +1391,10 @@ async function refreshAdminData() {
 
 function renderAdminDashboard() {
   const pending = adminOrders.filter(o => o.status === 'pending' || o.status === 'payment_failed').length;
-  const sales = adminOrders.filter(o => ['confirmed', 'preparing', 'delivered'].includes(o.status))
-    .reduce((a, o) => a + (o.total || 0), 0);
+  // ငွေစာရင်း — အတည်ပြုပြီးတာပဲ (pending/ငွေမဝင်/ပယ်ဖျက် မပါ)
+  const saleOrders = adminOrders.filter(o => ['confirmed', 'preparing', 'delivered'].includes(o.status));
+  const sumField = f => saleOrders.reduce((a, o) => a + (o[f] || 0), 0);
+  const sales = sumField('product_total'), received = sumField('paid_amount'), collect = sumField('remaining');
   app().innerHTML =
     '<div class="page">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
@@ -1398,10 +1402,15 @@ function renderAdminDashboard() {
       '<span><button class="mini-btn" id="admRefreshBtn">🔄 ပြန်ဖတ်မယ်</button> ' +
       '<button class="mini-btn" id="admOutBtn">ထွက်မယ်</button></span>' +
     '</div>' +
-    '<div class="stats-row">' +
-      '<div class="stat"><b>' + adminOrders.length + '</b><span>အော်ဒါ</span></div>' +
-      '<div class="stat"><b>' + pending + '</b><span>စောင့်နေသည်</span></div>' +
-      '<div class="stat"><b>' + fmt(sales) + '</b><span>ရောင်းရ (ကျပ်)</span></div>' +
+    '<div class="sales-grid">' +
+      '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ (ကျပ်)</div><div class="vl">' + fmt(sales) + '</div>' +
+        '<div class="sub">အတည်ပြုပြီး ' + saleOrders.length + ' ခု</div></div>' +
+      '<div class="sales-stat"><div class="lb">✅ စရံ ဝင်ပြီး (ကျပ်)</div><div class="vl">' + fmt(received) + '</div>' +
+        '<div class="sub">customer လွှဲပြီးသား</div></div>' +
+      '<div class="sales-stat"><div class="lb">🛵 Deli ကောက်ခံရမယ် (ကျပ်)</div><div class="vl red">' + fmt(collect) + '</div>' +
+        '<div class="sub">ကျန်ငွေ စုစုပေါင်း</div></div>' +
+      '<div class="sales-stat"><div class="lb">⏳ စောင့်နေသည်</div><div class="vl dark">' + pending + '</div>' +
+        '<div class="sub">ငွေမစစ်ရသေး</div></div>' +
     '</div>' +
     '<div class="admin-tabs">' +
       '<button class="admin-tab' + (adminTab === 'orders' ? ' active' : '') + '" data-tab="orders">Order များ</button>' +
@@ -1657,6 +1666,37 @@ function salesStats(orders, period, nowMs) {
   };
 }
 
+// ရန်ကုန်ရက် YYYY-MM-DD (offsetDays: 0 ဒီနေ့, -1 မနေ့က)
+function yangonDateStr(offsetDays) {
+  return new Date(Date.now() + YANGON_MS + (offsetDays || 0) * 24 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
+}
+
+// နေ့ပိတ်စာရင်း — အဲဒီနေ့ (ရန်ကုန်ရက်) ဖန်တီးပြီး အတည်ပြုပြီးသား အော်ဒါတွေပဲ
+function dayCloseStats(orders, dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const start = Date.UTC(y, m - 1, d) - YANGON_MS;
+  const end = start + 24 * 60 * 60 * 1000;
+  const sale = orders.filter(o => {
+    const t = new Date(o.created_at).getTime();
+    return t >= start && t < end && isSaleOrder(o);
+  });
+  const sum = f => sale.reduce((acc, o) => acc + (o[f] || 0), 0);
+  const map = {};
+  let totalQty = 0;
+  sale.forEach(o => (o.order_items || []).forEach(it => {
+    if (!map[it.product_name]) map[it.product_name] = { name: it.product_name, qty: 0, busQty: 0 };
+    map[it.product_name].qty += it.qty;
+    if (o.payment_method === 'bus_gate') map[it.product_name].busQty += it.qty;
+    totalQty += it.qty;
+  }));
+  return {
+    orderCount: sale.length, totalQty,
+    revenue: sum('product_total'), received: sum('paid_amount'), remaining: sum('remaining'),
+    rows: Object.values(map).sort((x, z) => z.qty - x.qty)
+  };
+}
+
 function unitOf(name) {
   const p = adminProducts.find(x => x.name === name);
   const parts = (p && p.pack || '').trim().split(/\s+/);
@@ -1669,10 +1709,13 @@ function renderAdminReport() {
     '<div class="subtabs">' +
       '<button class="subtab' + (reportSub === 'prep' ? ' active' : '') + '" data-rsub="prep">📋 ပြင်ဆင်ရန်</button>' +
       '<button class="subtab' + (reportSub === 'sales' ? ' active' : '') + '" data-rsub="sales">💰 အရောင်း</button>' +
+      '<button class="subtab' + (reportSub === 'dayclose' ? ' active' : '') + '" data-rsub="dayclose">📅 နေ့ပိတ်</button>' +
     '</div><div id="reportBody"></div>';
   body.querySelectorAll('[data-rsub]').forEach(b =>
     b.addEventListener('click', () => { reportSub = b.dataset.rsub; renderAdminReport(); }));
-  if (reportSub === 'prep') renderPrepList(); else renderSalesReport();
+  if (reportSub === 'prep') renderPrepList();
+  else if (reportSub === 'dayclose') renderDayClose();
+  else renderSalesReport();
 }
 
 function renderPrepList() {
@@ -1738,6 +1781,57 @@ function renderSalesReport() {
     '</div>';
   el.querySelectorAll('[data-period]').forEach(b =>
     b.addEventListener('click', () => { salesPeriod = b.dataset.period; renderSalesReport(); }));
+}
+
+function renderDayClose() {
+  const el = $('#reportBody');
+  if (!dayCloseDate) dayCloseDate = yangonDateStr(0);
+  const today = yangonDateStr(0), yesterday = yangonDateStr(-1);
+  const s = dayCloseStats(adminOrders, dayCloseDate);
+  const [y, m, d] = dayCloseDate.split('-');
+  el.innerHTML =
+    '<div class="subtabs">' +
+      '<button class="subtab' + (dayCloseDate === today ? ' active' : '') + '" data-dc="today">ဒီနေ့</button>' +
+      '<button class="subtab' + (dayCloseDate === yesterday ? ' active' : '') + '" data-dc="yesterday">မနေ့က</button>' +
+      '<input type="date" id="dcDate" class="dc-date" value="' + dayCloseDate + '" max="' + today + '">' +
+    '</div>' +
+    '<div class="prep-head"><div class="prep-title">📅 နေ့ပိတ်စာရင်း — ' + d + '/' + m + '/' + y + '</div>' +
+    '<div class="prep-sub">အတည်ပြုပြီး ဘောင်ချာထုတ်တဲ့ အော်ဒါတွေပဲ ပါတယ်</div></div>' +
+    '<div class="sales-grid">' +
+      '<div class="sales-stat"><div class="lb">🧾 ဘောင်ချာထုတ်ပြီး order</div><div class="vl dark">' + s.orderCount + ' ခု</div></div>' +
+      '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ (ကျပ်)</div><div class="vl">' + fmt(s.revenue) + '</div></div>' +
+      '<div class="sales-stat"><div class="lb">✅ စရံ ဝင်ပြီး (ကျပ်)</div><div class="vl">' + fmt(s.received) + '</div></div>' +
+      '<div class="sales-stat"><div class="lb">🛵 Deli ကောက်ခံရမယ် (ကျပ်)</div><div class="vl red">' + fmt(s.remaining) + '</div></div>' +
+    '</div>' +
+    (s.rows.length
+      ? '<div class="card prep-card">' +
+        '<div class="section-title" style="padding-top:12px">📦 ထုတ်ရမယ့် ပစ္စည်း (စုစုပေါင်း ' + s.totalQty + ' ခု)</div>' +
+        s.rows.map(row => {
+          const key = dayCloseDate + '|' + row.name;
+          const done = !!dayCloseDone[key];
+          return '<div class="prep-row" data-dcprep="' + esc(row.name) + '">' +
+            '<span class="prep-cb' + (done ? ' done' : '') + '">' + (done ? '✓' : '') + '</span>' +
+            '<span class="prep-name' + (done ? ' done' : '') + '">' + esc(row.name) +
+            (row.busQty ? '<span class="prep-tag">ကားဂိတ် ' + row.busQty + '</span>' : '') + '</span>' +
+            '<span class="prep-qty">' + row.qty + ' <small>' + esc(unitOf(row.name)) + '</small></span></div>';
+        }).join('') +
+        '</div>'
+      : '<div class="card"><div class="muted">ဒီနေ့မှာ အတည်ပြုပြီး အော်ဒါ မရှိသေးပါ။</div></div>');
+  el.querySelectorAll('[data-dc]').forEach(b =>
+    b.addEventListener('click', () => {
+      dayCloseDate = b.dataset.dc === 'today' ? yangonDateStr(0) : yangonDateStr(-1);
+      renderDayClose();
+    }));
+  const dateInput = $('#dcDate');
+  if (dateInput) dateInput.addEventListener('change', () => {
+    if (dateInput.value) { dayCloseDate = dateInput.value; renderDayClose(); }
+  });
+  el.querySelectorAll('[data-dcprep]').forEach(row =>
+    row.addEventListener('click', () => {
+      const key = dayCloseDate + '|' + row.dataset.dcprep;
+      dayCloseDone[key] = !dayCloseDone[key];
+      renderDayClose();
+    }));
 }
 
 /* အစဉ် save — ဆက်တိုက်နှိပ်ရင် စုပြီး တစ်ခါတည်း save (debounce)။
