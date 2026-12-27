@@ -171,6 +171,11 @@ a { color: var(--green); }
 /* Admin: stock ခလုတ် */
 .mini-btn.stock-btn { border-color: var(--green); color: var(--green); }
 .mini-btn.stock-btn.off { border-color: var(--red); color: var(--red); }
+
+/* 🔥 လူကြိုက်အများဆုံး — လိမ္မော်ဘောင် (အလှကုန်ဘက်မှာလည်း လိမ္မော်ပဲ) */
+.pcard.popular { border: 2px solid #f97316; }
+.mini-btn.pop-btn { border-color: #f97316; color: #ea580c; }
+.mini-btn.pop-btn.on { background: #f97316; color: #fff; }
 .ap-card.sold-out { opacity: .8; }
 
 /* ---------- Coming soon ---------- */

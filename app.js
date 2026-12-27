@@ -159,8 +159,8 @@ function setQty(id, qty) {
   if (qty === 0) delete cart[id]; else cart[id] = qty;
   saveCart();
   renderCartBar();
-  const card = document.querySelector('[data-pcard="' + id + '"]');
-  if (card) updateCardQty(card, id);
+  // လူကြိုက်အများဆုံး အပိုင်းနဲ့ ပစ္စည်းအားလုံးထဲမှာ ကတ် ၂ ခု ရှိနိုင်လို့ အကုန် update
+  document.querySelectorAll('[data-pcard="' + id + '"]').forEach(card => updateCardQty(card, id));
 }
 function townshipFee() {
   if (co.method === 'bus_gate') return gateFee();
@@ -364,7 +364,16 @@ function renderProducts() {
   let catBody = '';
   if (list.length) {
     const shown = list.slice(0, visible);
-    catBody = '<div class="grid">' + shown.map(productCardHTML).join('') + '</div>';
+    // 🔥 လူကြိုက်အများဆုံး — Admin ရွေးထားတာတွေ အပေါ်မှာ သီးခြား (category တစ်ခုကို ၄ ခုအထိ)
+    // is_popular column မရှိသေးရင် (SQL မ� run ရသေး) အပိုင်း မပေါ်ဘူး၊ website မပျက်ဘူး
+    const popular = list.filter(p => p.is_popular === true).slice(0, 4);
+    if (popular.length) {
+      catBody =
+        '<div class="section-title">🔥 လူကြိုက်အများဆုံး</div>' +
+        '<div class="grid">' + popular.map(p => productCardHTML(p, true)).join('') + '</div>' +
+        '<div class="section-title" style="margin-top:20px">ပစ္စည်းအားလုံး</div>';
+    }
+    catBody += '<div class="grid">' + shown.map(p => productCardHTML(p)).join('') + '</div>';
     const rest = list.length - shown.length;
     if (rest > 0) {
       const moreLabel = category === 'beauty'
@@ -425,11 +434,11 @@ function priceHTML(p) {
     '<div class="save-box">🎉 ' + fmt(p.price - now) + ' ကျပ် သက်သာတယ်</div>';
 }
 
-function productCardHTML(p) {
+function productCardHTML(p, popular) {
   const soldOut = p.in_stock === false;
   const qty = soldOut ? 0 : (cart[p.id] || 0);
   const det = (p.details || '').trim();
-  return '<div class="pcard' + (soldOut ? ' sold-out' : '') + '" data-pcard="' + p.id + '">' +
+  return '<div class="pcard' + (soldOut ? ' sold-out' : '') + (popular ? ' popular' : '') + '" data-pcard="' + p.id + '">' +
     productPhotoHTML(p) +
     (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
@@ -1865,6 +1874,7 @@ function renderAdminProducts() {
       '<button class="btn" id="npAdd">ပစ္စည်း ထည့်မယ်</button>' +
     '</div>' +
     '<div class="section-title">ပစ္စည်း စာရင်း (' + list.length + ' မျိုး)</div>' +
+    '<div class="muted small" style="margin-bottom:10px">🔥 လူကြိုက်အများဆုံး ကို category တစ်ခုကို ၄ ခုအထိပဲ ရွေးလို့ရတယ်။ ရွေးထားတာတွေက customer စာမျက်နှာ အပေါ်ဆုံးမှာ ပေါ်မယ်။</div>' +
     (list.length ? list.map((p, i) =>
       '<div class="ap-card' + (p.in_stock === false ? ' sold-out' : '') + '"><div class="ap-top">' +
         '<span class="ap-num">' + (i + 1) + '</span>' +
@@ -1887,6 +1897,8 @@ function renderAdminProducts() {
         '<span class="disc-pct">%</span><span class="disc-arrow">→ ရောင်းဈေး</span>' +
         '<span class="disc-preview" data-disc-preview="' + p.id + '">' + fmt(effPrice(p)) + ' ကျပ်</span>' +
         '<button class="btn btn-sm disc-save" data-disc-save="' + p.id + '">သိမ်းမယ်</button></div>' +
+      '<div class="disc-row"><button class="mini-btn pop-btn' + (p.is_popular === true ? ' on' : '') + '" data-pop="' + p.id + '">' +
+        (p.is_popular === true ? '🔥 လူကြိုက်အများဆုံး ✓ ဖွင့်ထားတယ်' : '🔥 လူကြိုက်အများဆုံး ဖွင့်မယ်') + '</button></div>' +
       '</div>'
     ).join('') : '<div class="muted">ပစ္စည်း မရှိသေးပါ</div>');
 
@@ -1962,6 +1974,34 @@ function renderAdminProducts() {
         PRODUCTS = adminProducts.filter(x => x.active);
         renderAdminDashboard();
         alert('မရပါ — ' + (e.message || ''));
+      }
+    }));
+  // 🔥 လူကြိုက်အများဆုံး ဖွင့်/ပိတ် — category တစ်ခုကို ၄ ခုအထိပဲ
+  body.querySelectorAll('[data-pop]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const p = adminProducts.find(x => x.id === b.dataset.pop);
+      if (!p || b.disabled) return;
+      const newVal = p.is_popular !== true;
+      if (newVal) {
+        const count = adminProducts.filter(x => x.category === p.category && x.is_popular === true).length;
+        if (count >= 4) {
+          alert('🔥 လူကြိုက်အများဆုံး က ' + (CAT_LABELS[p.category] || p.category) +
+            ' မှာ ၄ ခု ပြည့်နေပြီ။ အရင် တစ်ခုကို ပိတ်ပြီးမှ အသစ် ဖွင့်လို့ရမယ်။');
+          return;
+        }
+      }
+      b.disabled = true; b.textContent = 'လုပ်နေပါတယ်…';
+      p.is_popular = newVal;  // ချက်ချင်း screen မှာ ပြောင်း
+      PRODUCTS = adminProducts.filter(x => x.active);
+      renderAdminDashboard();
+      try {
+        await updateProduct(p.id, { is_popular: newVal });
+        toast(newVal ? '🔥 လူကြိုက်အများဆုံး ထဲ ထည့်ပြီးပါပြီ' : '🔥 လူကြိုက်အများဆုံး ကနေ ဖယ်ပြီးပါပြီ');
+      } catch (e) {
+        p.is_popular = !newVal;  // fail ရင် အရင်အတိုင်း ပြန်ထား
+        PRODUCTS = adminProducts.filter(x => x.active);
+        renderAdminDashboard();
+        alert('မရပါ — Supabase မှာ add-popular.sql run ပြီးပြီလား စစ်ပေးပါ။ ' + (e.message || ''));
       }
     }));
   // လျော့ဈေး % — ရိုက်နေတုန်း ရောင်းဈေး preview ပြမယ်၊ သိမ်းမှ ပြောင်းမယ်
