@@ -149,16 +149,6 @@ async function trackOrder(orderNo, phone) {
 }
 
 /* ---------------- Admin Auth ---------------- */
-async function adminSignIn(email, password) {
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  if ((data.user?.email || '').toLowerCase() !== ADMIN_EMAIL) {
-    await sb.auth.signOut();
-    throw new Error('Admin အကောင့် မဟုတ်ပါ');
-  }
-  return data.user;
-}
-
 async function adminSignOut() {
   await sb.auth.signOut();
 }

@@ -187,16 +187,26 @@ function withTimeout(promise, ms) {
 }
 
 /* ---------- Routing ---------- */
-function isAdminHash() {
-  const h = (location.hash || '').toLowerCase().replace(/\/+$/, '');
-  return h === '#admin';
+/* Admin board က login session (ဆိုင် email OTP) ရှိမှ ပွင့်တယ်။
+   Link (#admin / ?admin) နဲ့ ဝင်ပေါက် မရှိတော့ဘူး။ */
+function cleanAdminUrl() {
+  const q = new URLSearchParams(location.search);
+  let changed = false;
+  if (q.has('admin')) { q.delete('admin'); changed = true; }
+  if ((location.hash || '').toLowerCase().replace(/\/+$/, '') === '#admin') changed = true;
+  if (changed) {
+    const qs = q.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+  }
 }
-function goAdmin() { location.hash = '#admin'; }
+function goAdmin() {
+  if (!adminUser) { route = 'customer'; render(); return; }
+  route = 'admin'; render(); ensureAdminData();
+}
 function goCustomer() {
-  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  cleanAdminUrl();
   route = 'customer'; step = 1; render();
 }
-window.addEventListener('hashchange', () => { route = isAdminHash() ? 'admin' : 'customer'; render(); if (route === 'admin') ensureAdminData(); });
 
 /* ---------- Init ---------- */
 document.addEventListener('DOMContentLoaded', init);
@@ -205,7 +215,7 @@ async function init() {
   // Supabase library (CDN) load မရရင် ရှင်းရှင်း ပြမယ်
   if (typeof sb === 'undefined' || typeof loadProducts !== 'function') {
     DATA_ERROR = 'အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ပေးပါ။';
-    route = isAdminHash() ? 'admin' : 'customer';
+    route = 'customer';
     render();
     return;
   }
@@ -215,37 +225,26 @@ async function init() {
     sticky.classList.toggle('shrunk', window.scrollY > 24);
   }, { passive: true });
 
-  // logo 5-tap → admin (3 စက္ကန့်အတွင်း ၅ ချက်)
-  let taps = [], tapTimer = null;
-  $('#logoBtn').addEventListener('click', () => {
-    const now = Date.now();
-    taps = taps.filter(t => now - t < 3000);
-    taps.push(now);
-    clearTimeout(tapTimer);
-    tapTimer = setTimeout(() => { taps = []; }, 3000);
-    if (taps.length >= 5) { taps = []; goAdmin(); }
-  });
-
   $('#accountBtn').addEventListener('click', openAccountSheet);
   $('#termsFooterLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
   $('#privacyFooterLink').addEventListener('click', e => { e.preventDefault(); openPrivacyModal(); });
 
-  route = isAdminHash() ? 'admin' : 'customer';
-  if (route === 'admin') render();  // Admin ဆို loading အရင်ပြ (blank မဖြစ်အောင်)
+  cleanAdminUrl();
+  route = 'customer';
   // အရင် ဝင်ဖူးတဲ့ ဝယ်သူ — သိမ်းထားတဲ့ ပစ္စည်းစာရင်း အရင်ပြ၊ နောက်မှ အသစ် ပြန်ယူ
-  const cached = route === 'customer' ? readCache() : null;
+  const cached = readCache();
   if (cached) {
     PRODUCTS = cached.products; TOWNSHIPS = cached.townships; SETTINGS = cached.settings;
     render();
   }
   adminUser = await withTimeout(getAdminUser(), 10000).catch(() => null);
   adminChecked = true;
-  if (route === 'admin') { render(); ensureAdminData(); }
+  if (adminUser) $('#accountBtnText').textContent = 'အကောင့် ✓';
   await loadData(!!cached);
   if (cached) {
     // checkout ရောက်နေရင် form မပျက်အောင် ပြန်မဆွဲဘူး — data ပဲ အသစ်ဖြစ်သွားမယ်
     if (route === 'customer' && step === 1) { renderProducts(); renderCartBar(); }
-  } else if (route !== 'admin') {
+  } else {
     render();
   }
 }
@@ -291,6 +290,7 @@ async function loadData(silent) {
 
 /* ---------- Render root ---------- */
 function render() {
+  if (route === 'admin' && !adminUser) route = 'customer';
   document.body.classList.toggle('admin-mode', route === 'admin');
   $('#stepsBar').style.display = route === 'admin' ? 'none' : '';
   $('#siteFooter').style.display = route === 'admin' ? 'none' : '';
@@ -1238,8 +1238,13 @@ function openPrivacyModal() {
 /* ---------- Customer account (optional — Supabase Auth email OTP) ---------- */
 let acctState = { email: '', otpSent: false, busy: false };
 async function openAccountSheet() {
-  const { data } = await sb.auth.getUser().catch(() => ({ data: null }));
-  const user = data?.user || null;
+  const { data } = await sb.auth.getSession().catch(() => ({ data: null }));
+  const user = data?.session?.user || null;
+  if (user && (user.email || '').toLowerCase() === ADMIN_EMAIL) {
+    adminUser = user; adminChecked = true;
+    goAdmin();
+    return;
+  }
   if (user) {
     openModal('<button class="modal-close" id="mClose">✕</button><h3>👤 အကောင့်</h3>' +
       '<p>ဝင်ထားတဲ့ အကောင့်: <b>' + esc(user.email || '') + '</b></p>' +
@@ -1248,7 +1253,9 @@ async function openAccountSheet() {
     $('#mClose').addEventListener('click', closeModal);
     $('#mOk').addEventListener('click', closeModal);
     $('#acctOut').addEventListener('click', async () => {
-      await sb.auth.signOut(); closeModal(); toast('အကောင့်က ထွက်ပြီးပါပြီ');
+      await sb.auth.signOut(); adminUser = null; adminDataLoaded = false;
+      $('#accountBtnText').textContent = 'အကောင့်';
+      closeModal(); toast('အကောင့်က ထွက်ပြီးပါပြီ');
     });
     return;
   }
@@ -1283,10 +1290,17 @@ function renderAccountForm() {
       } else {
         const token = $('#acctOtp').value.trim();
         if (token.length !== 6) throw new Error('OTP ၆ လုံး ဖြည့်ပေးပါ');
-        const { error } = await sb.auth.verifyOtp({ email: acctState.email, token, type: 'email' });
+        const { data, error } = await sb.auth.verifyOtp({ email: acctState.email, token, type: 'email' });
         if (error) throw error;
-        closeModal(); toast('အကောင့် ဝင်ပြီးပါပြီ ✅');
+        closeModal();
         $('#accountBtnText').textContent = 'အကောင့် ✓';
+        const u = data?.user || null;
+        if (u && (u.email || '').toLowerCase() === ADMIN_EMAIL) {
+          adminUser = u; adminChecked = true; adminDataLoaded = false;
+          goAdmin();
+        } else {
+          toast('အကောင့် ဝင်ပြီးပါပြီ ✅');
+        }
       }
     } catch (e) {
       errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'မရပါ') + '</div>';
@@ -1300,9 +1314,8 @@ function renderAccountForm() {
    ============================================================ */
 function renderAdmin() {
   if (!adminUser) {
-    // session စစ်နေတုန်း (init အစ) ဆို login form မပြဘဲ loading ပြမယ်
-    if (!adminChecked) { renderAdminLoading(); return; }
-    renderAdminLogin(); return;
+    // session မရှိရင် board မပွင့်ဘူး — ဝယ်သူ စာမျက်နှာပဲ ပြမယ်
+    route = 'customer'; renderProducts(); renderCartBar(); return;
   }
   if (adminLoading === true) { renderAdminLoading(); return; }
   if (!adminDataLoaded && adminLoadError) { renderAdminLoadError(); return; }
@@ -1336,41 +1349,6 @@ async function ensureAdminData(force) {
   adminLoading = false;
   if (!ok && !adminDataLoaded) adminLoadError = 'အင်တာနက် ချိတ်ဆက်မှု စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
   if (route === 'admin') renderAdmin();
-}
-
-function renderAdminLogin() {
-  app().innerHTML =
-    '<div class="page" style="max-width:480px">' +
-    '<div class="card"><div class="section-title">🔐 Admin ဝင်ရန်</div>' +
-      '<p class="muted small" style="margin-bottom:12px">ဆိုင်ရှင် အကောင့်နဲ့ပဲ ဝင်လို့ရပါတယ်</p>' +
-      '<div class="field"><label>Email</label><input id="admEmail" type="email" value="' + ADMIN_EMAIL + '"></div>' +
-      '<div class="field"><label>Password</label><input id="admPass" type="password" placeholder="Password ဖြည့်ပေးပါ" autocomplete="current-password"></div>' +
-      '<div id="admErr"></div>' +
-      '<button class="btn" id="admLoginBtn">Admin အနေနဲ့ ဝင်မယ်</button>' +
-      '<button class="btn btn-ghost mt" id="admBackBtn">← ဝယ်သူ စာမျက်နှာသို့</button>' +
-    '</div></div>';
-  $('#admBackBtn').addEventListener('click', goCustomer);
-  const doLogin = async () => {
-    const email = $('#admEmail').value.trim();
-    const pass = $('#admPass').value;
-    const errBox = $('#admErr');
-    if (!pass) { errBox.innerHTML = '<div class="alert err">Password ဖြည့်ပေးပါ</div>'; return; }
-    const btn = $('#admLoginBtn');
-    btn.disabled = true; btn.textContent = 'ဝင်နေပါတယ်…';
-    try {
-      adminUser = await adminSignIn(email, pass);
-      adminLoading = true; renderAdminLoading();
-      const ok = await refreshAdminData();
-      adminLoading = false;
-      if (!ok) adminLoadError = 'အင်တာနက် ချိတ်ဆက်မှု စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
-      renderAdmin();
-    } catch (e) {
-      errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'ဝင်လို့ မရပါ — Email/Password စစ်ပေးပါ') + '</div>';
-      btn.disabled = false; btn.textContent = 'Admin အနေနဲ့ ဝင်မယ်';
-    }
-  };
-  $('#admLoginBtn').addEventListener('click', doLogin);
-  $('#admPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 }
 
 async function refreshAdminData() {
@@ -1421,7 +1399,9 @@ function renderAdminDashboard() {
     '<div id="adminTabBody"></div>' +
     '</div>';
   $('#admOutBtn').addEventListener('click', async () => {
-    await adminSignOut(); adminUser = null; adminDataLoaded = false; adminOrders = []; adminProducts = []; goCustomer();
+    await adminSignOut(); adminUser = null; adminDataLoaded = false; adminOrders = []; adminProducts = [];
+    $('#accountBtnText').textContent = 'အကောင့်';
+    goCustomer();
   });
   $('#admRefreshBtn').addEventListener('click', async (e) => {
     const b = e.currentTarget;
@@ -2027,7 +2007,7 @@ function renderAdminSettings() {
     '</div>' +
     '<div class="card"><div class="section-title">ℹ️ အစစ် build မှတ်ချက်</div>' +
       '<div class="muted small" style="line-height:1.8">' +
-      '• Admin login က Supabase Auth နဲ့ လုပ်ပါတယ် (' + esc(ADMIN_EMAIL) + ')<br>' +
+      '• Admin ဝင်တာက 👤 အကောင့်မှာ ဆိုင် email + OTP code နဲ့ ဝင်ရပါတယ် (' + esc(ADMIN_EMAIL) + ')<br>' +
       '• Telegram အသိပေးချက် — BotFather token ရမှ ထည့်ပေးမယ် (နောက်အဆင့်)<br>' +
       '• Print က browser print dialog ကနေပဲ ရပါတယ် (Bluetooth printer ကို ဖုန်းနဲ့ pair ထားရမယ်)<br>' +
       '• ပို့ခ ဇယား ပြင်ချင်ရင် Supabase → townships table မှာ ပြင်ပါ' +
