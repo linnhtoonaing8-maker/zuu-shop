@@ -69,6 +69,8 @@ let salesPeriod = 'today';
 let prepDone = {};        // ပြင်ဆင်ရန် ✓ မှတ်ထားတာ (product_name -> bool)
 let printTab = 'new';
 let adminOrders = [];
+let blockedPhones = [];      // ပိတ်ထားတဲ့ ဖုန်းနံပါတ်တွေ [{phone, created_at}]
+let blockedLoadError = false; // SQL မ� run ရသေးရင် true
 let adminProducts = [];
 let adminDataLoaded = false;  // Admin data ဖတ်ပြီးပြီလား (session နဲ့ ဝင်ရင် အလွတ် မပြအောင်)
 let adminLoading = false;
@@ -1374,6 +1376,8 @@ async function refreshAdminData() {
     const [o, p, s] = await withTimeout(
       Promise.all([loadOrders(), loadProducts(), loadSettings()]), 20000);
     adminOrders = o; adminProducts = p; SETTINGS = s;
+    try { blockedPhones = await loadBlockedPhones(); blockedLoadError = false; }
+    catch (e) { blockedPhones = []; blockedLoadError = true; }
     adminDataLoaded = true; adminLoadError = '';
     return true;
   } catch (e) {
@@ -1473,6 +1477,11 @@ function orderCardHTML(o) {
       (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' : '') +
       (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>' : '') +
       (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
+      (['pending', 'payment_failed', 'cancelled'].includes(o.status)
+        ? (blockedPhones.some(b => b.phone === normPhoneMM(o.customer_phone))
+          ? '<button class="btn btn-block btn-sm" disabled>🚫 ပိတ်ထားပြီးသား</button>'
+          : '<button class="btn btn-block btn-sm" data-act="block" data-id="' + o.id + '">🚫 ဒီဖုန်းနံပါတ် ပိတ်မယ်</button>')
+        : '') +
     '</div></div>';
 }
 
@@ -1483,7 +1492,7 @@ function bindOrderAction(btn) {
     const o = adminOrders.find(x => x.id === id);
     if (!o || btn.disabled) return;
     // ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန် — server ကို သွားတဲ့ လုပ်ဆောင်ချက် (confirm/advance/reprint) တွေမှာ နှိပ်တာနဲ့ ခလုတ် ပိတ်မယ်
-    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel' || act === 'payfail');
+    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel' || act === 'payfail' || act === 'block');
     const origText = btn.textContent;
     if (guarded) { btn.disabled = true; btn.textContent = 'လုပ်နေပါတယ်…'; }
     try {
@@ -1505,6 +1514,13 @@ function bindOrderAction(btn) {
         o.status = 'payment_failed';
         renderAdminDashboard();
         toast('ငွေမဝင် လို့ မှတ်ပြီးပါပြီ');
+      } else if (act === 'block') {
+        if (!confirm('ဒီဖုန်းနံပါတ် ' + o.customer_phone + ' ကို ပိတ်မလား? ဒီနံပါတ်နဲ့ order ထပ်တင်လို့ မရတော့ဘူး။')) { btn.disabled = false; btn.textContent = origText; return; }
+        await blockPhone(o.customer_phone);
+        blockedPhones.unshift({ phone: normPhoneMM(o.customer_phone), created_at: new Date().toISOString() });
+        blockedLoadError = false;
+        renderAdminDashboard();
+        toast('ဖုန်းနံပါတ် ပိတ်ပြီးပါပြီ 🚫');
       } else if (act === 'cancel') {
         if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'cancelled');
@@ -1905,6 +1921,16 @@ function renderAdminSettings() {
       '<button class="btn" id="stSave">သိမ်းမယ်</button>' +
       '<div id="stMsg"></div>' +
     '</div>' +
+    '<div class="card"><div class="section-title">🚫 ပိတ်ထားတဲ့ ဖုန်းနံပါတ်များ</div>' +
+      (blockedLoadError
+        ? '<div class="muted small">ဒီ feature သုံးဖို့ Supabase မှာ add-blocked-phones.sql အရင် run ရပါမယ်။</div>'
+        : (blockedPhones.length
+          ? blockedPhones.map(b =>
+              '<div style="display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px">' +
+              '<span>' + esc(b.phone) + '</span>' +
+              '<button class="mini-btn" data-unblock="' + esc(b.phone) + '">ပြန်ဖွင့်မယ်</button></div>').join('')
+          : '<div class="muted small">ပိတ်ထားတဲ့ နံပါတ် မရှိသေးပါ။</div>')) +
+    '</div>' +
     '<div class="card"><div class="section-title">ℹ️ အစစ် build မှတ်ချက်</div>' +
       '<div class="muted small" style="line-height:1.8">' +
       '• Admin login က Supabase Auth နဲ့ လုပ်ပါတယ် (' + esc(ADMIN_EMAIL) + ')<br>' +
@@ -1912,6 +1938,17 @@ function renderAdminSettings() {
       '• Print က browser print dialog ကနေပဲ ရပါတယ် (Bluetooth printer ကို ဖုန်းနဲ့ pair ထားရမယ်)<br>' +
       '• ပို့ခ ဇယား ပြင်ချင်ရင် Supabase → townships table မှာ ပြင်ပါ' +
       '</div></div>';
+  body.querySelectorAll('[data-unblock]').forEach(b => b.addEventListener('click', async () => {
+    if (b.disabled) return;
+    if (!confirm(b.dataset.unblock + ' ကို ပြန်ဖွင့်မလား? ဒီနံပါတ်နဲ့ order ပြန်တင်လို့ရမယ်။')) return;
+    b.disabled = true; b.textContent = 'လုပ်နေပါတယ်…';
+    try {
+      await unblockPhone(b.dataset.unblock);
+      blockedPhones = blockedPhones.filter(x => x.phone !== b.dataset.unblock);
+      renderAdminDashboard();
+      toast('ဖုန်းနံပါတ် ပြန်ဖွင့်ပြီးပါပြီ ✅');
+    } catch (e) { b.disabled = false; b.textContent = 'ပြန်ဖွင့်မယ်'; alert('မရပါ — ' + (e.message || '')); }
+  }));
   $('#stSave').addEventListener('click', async () => {
     const btn = $('#stSave');
     if (btn.disabled) return;

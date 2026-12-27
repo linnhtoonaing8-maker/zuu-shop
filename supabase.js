@@ -24,6 +24,13 @@ function normPhone(p) {
   return String(p || '').replace(/[\s\-]/g, '').trim();
 }
 
+/* ဖုန်းနံပါတ် ပုံစံတူအောင်: ဂဏန်းချည်းပဲ ယူ၊ 95 နဲ့ စရင် 09 ပြောင်း */
+function normPhoneMM(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('95')) d = '0' + d.slice(2);
+  return d;
+}
+
 /* ---------------- Order နံပါတ် ထုတ် ----------------
    ZUU- + ဂဏန်း ၆ လုံး (100000–999999 = ၉၀၀,၀၀၀ ခု)။ ထပ်နေရင် ပြန်ထုတ်တယ်။ */
 async function genOrderNo() {
@@ -112,6 +119,9 @@ async function createOrder(order, items, receiptFile) {
     }
     const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
     if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }
+    if (/PHONE_BLOCKED/.test(error.message || '')) {
+      throw new Error('⚠️ ဒီဖုန်းနံပါတ်နဲ့ မှာယူလို့ မရပါရှင့်။ ဆိုင်ကို ဖုန်းဆက်ပေးပါနော် — 09 690951338');
+    }
     if (/TOO_MANY_ORDERS/.test(error.message || '')) {
       throw new Error('အော်ဒါ အများကြီး တင်ထားပြီးပါပြီ — ခဏနေမှ ထပ်ကြိုးစားပေးပါ');
     }
@@ -239,4 +249,24 @@ async function saveSettings(obj) {
       .upsert({ key, value: String(obj[key]), updated_at: new Date().toISOString() });
     if (error) throw error;
   }
+}
+
+/* ---------------- Admin: ဖုန်းနံပါတ် ပိတ် (blacklist) ----------------
+   blocked_phones table မရှိသေးရင် (SQL မ� run ရသေး) error ပစ်တယ် —
+   ခေါ်တဲ့ဘက်က ဖမ်းပြီး website မပျက်အောင် လုပ်ထားတယ်။ */
+async function loadBlockedPhones() {
+  const { data, error } = await sb.from('blocked_phones')
+    .select('phone, created_at').order('created_at', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+async function blockPhone(phone) {
+  const { error } = await sb.from('blocked_phones')
+    .insert({ phone: normPhoneMM(phone) });
+  if (error && error.code !== '23505') throw error;  // ပိတ်ပြီးသားဆို ကိစ္စမရှိ
+}
+async function unblockPhone(phone) {
+  const { error } = await sb.from('blocked_phones')
+    .delete().eq('phone', phone);
+  if (error) throw error;
 }
