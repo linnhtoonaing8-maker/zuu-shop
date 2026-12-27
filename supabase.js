@@ -131,7 +131,17 @@ async function createOrder(order, items, receiptFile) {
     if (/PRODUCT_UNAVAILABLE/.test(error.message || '')) {
       throw new Error('ရွေးထားတဲ့ ပစ္စည်း ကုန်သွားပါပြီ — page ကို refresh လုပ်ပြီး ပြန်ရွေးပေးပါ');
     }
-    throw error;
+    if (/TOWNSHIP_INVALID/.test(error.message || '')) {
+      throw new Error('မြို့နယ် ရွေးတာ မမှန်ပါ — ပြန်ရွေးပေးပါ');
+    }
+    if (/QTY_INVALID|ITEMS_EMPTY/.test(error.message || '')) {
+      throw new Error('ပစ္စည်း အရေအတွက် မမှန်ပါ — ပြန်စစ်ပေးပါ');
+    }
+    if (/METHOD_INVALID/.test(error.message || '')) {
+      throw new Error('ငွေရှင်းနည်း ရွေးတာ မမှန်ပါ — ပြန်ရွေးပေးပါ');
+    }
+    console.error('create_order error', error);
+    throw new Error('Order တင်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ');
   }
   throw new Error('အော်ဒါ တင်မရပါ — ထပ်ကြိုးစားပေးပါ');
 }
@@ -207,7 +217,8 @@ async function addProduct(p) {
   const { data, error } = await sb.from('products').insert({
     name: p.name, category: p.category || 'food',
     price: p.price, pack: p.pack || '', details: p.details || '',
-    image_url: p.image_url || null, sort_order: p.sort_order || 0
+    image_url: p.image_url || null, sort_order: p.sort_order || 0,
+    discount_percent: p.discount_percent || 0
   }).select().single();
   if (error) throw error;
   return data;

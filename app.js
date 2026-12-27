@@ -78,6 +78,7 @@ let adminDataLoaded = false;  // Admin data ဖတ်ပြီးပြီလာ
 let adminLoading = false;
 let adminChecked = false;   // session စစ်ပြီးပြီလား
 let adminLoadError = '';
+let checkoutSettingsBusy = false; // checkout settings အသစ်ဖတ်နေဆဲ ထပ်မဖတ်အောင်
 let trackResult = null;
 let trackError = '';
 let detailsOpen = {};     // productId -> bool
@@ -184,6 +185,21 @@ function withTimeout(promise, ms) {
     promise,
     new Promise((_, reject) => setTimeout(() => reject(new Error('အချိန်ကြာနေပါတယ် — အင်တာနက် စစ်ပြီး ပြန်ကြိုးစားပါ')), ms))
   ]);
+}
+
+/* Customer ကို English raw error မပြဘူး — မြန်မာစာပါတဲ့ message ပဲ ပြပြီး
+   ကျန်တာ fallback မြန်မာစာ ပြမယ်။ (Admin alert တွေက အသေးစိတ် ဆက်ပြတယ်) */
+function customerErrMsg(e, fallback) {
+  const m = (e && e.message) || '';
+  if (/[\u1000-\u109F]/.test(m)) return m;
+  if (/expired|invalid.*(token|otp|code)|token.*invalid/i.test(m))
+    return 'OTP ကုဒ် မှားနေပါတယ် (သို့) သက်တမ်းကုန်သွားပါပြီ — ကုဒ်အသစ် ပြန်တောင်းပေးပါ';
+  if (/rate limit|too many/i.test(m))
+    return 'ခဏစောင့်ပြီးမှ ထပ်ကြိုးစားပေးပါ';
+  if (/invalid.*email|email.*invalid/i.test(m))
+    return 'Email မှန်/မမှန် စစ်ပေးပါ';
+  console.error(e);
+  return fallback;
 }
 
 /* ---------- Routing ---------- */
@@ -517,7 +533,7 @@ async function doTrack() {
       '<div class="muted small" style="margin-top:8px">မှာယူချိန်: ' + fmtDate(o.created_at) + '</div>' +
       '</div>';
   } catch (e) {
-    out.innerHTML = '<div class="alert err mt">ရှာလို့ မရပါ — ' + esc(e.message || '') + '</div>';
+    out.innerHTML = '<div class="alert err mt">' + esc(customerErrMsg(e, 'ရှာလို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ')) + '</div>';
   }
 }
 
@@ -666,6 +682,33 @@ function renderCheckout() {
   const t0 = TOWNSHIPS.find(x => x.name === co.township);
   if (t0 && t0.note) $('#townNote').textContent = '🕐 ' + t0.note;
   validateCheckout();
+  refreshCheckoutSettings();
+}
+
+/* Checkout ရောက်ရင် settings (KPay/Wave နံပါတ်၊ စရံ၊ ကားဂိတ်ခ) အသစ်
+   ပြန်ဖတ်ပြီး ပြမယ် — 24h cache ထဲက နံပါတ်ဟောင်းနဲ့ လွှဲမိတာ ကာကွယ်ဖို့။
+   Network မရရင် cache အတိုင်းပဲ ဆက်သုံးမယ် (form မပျက်အောင် re-render မလုပ်ဘူး)။ */
+async function refreshCheckoutSettings() {
+  if (checkoutSettingsBusy) return;
+  checkoutSettingsBusy = true;
+  try {
+    const s = await withTimeout(loadSettings(), 8000);
+    if (!s || !Object.keys(s).length) return;
+    const changed = JSON.stringify(s) !== JSON.stringify(SETTINGS);
+    SETTINGS = s;
+    // cache ထဲ settings ပဲ အသစ်ထည့် (products/townships သက်တမ်း မတိုးဘူး)
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (c) { c.settings = s; localStorage.setItem(CACHE_KEY, JSON.stringify(c)); }
+    } catch (e) {}
+    if (changed && route === 'customer' && step === 2) {
+      refreshTotals();        // KPay/Wave နံပါတ် + လွှဲရမယ့်ငွေ အသစ် ပြမယ်
+      syncTransferAmount();   // customer ကိုယ်တိုင် ပြင်မထားရင် ပမာဏ အသစ်ဖြည့်
+      validateCheckout();
+    }
+  } catch (e) {
+    // network မရရင် cache settings အတိုင်း ဆက်သုံးမယ်
+  } finally { checkoutSettingsBusy = false; }
 }
 
 function refreshTotals() {
@@ -827,7 +870,7 @@ async function placeOrder() {
     console.error(e);
     btn.disabled = false;
     btn.textContent = 'Order တင်မယ်';
-    alert('Order တင်လို့ မရပါ — ' + (e.message || 'အင်တာနက် စစ်ပေးပါ'));
+    alert(customerErrMsg(e, 'Order တင်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ'));
   }
 }
 
@@ -1322,7 +1365,7 @@ function renderAccountForm() {
         }
       }
     } catch (e) {
-      errBox.innerHTML = '<div class="alert err">' + esc(e.message || 'မရပါ') + '</div>';
+      errBox.innerHTML = '<div class="alert err">' + esc(customerErrMsg(e, 'မရပါ — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ')) + '</div>';
       btn.disabled = false;
     } finally { acctState.busy = false; }
   });
@@ -1483,7 +1526,8 @@ function orderCardHTML(o) {
       (o.status === 'confirmed' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပြင်ဆင်နေသည် →</button>' : '') +
       (o.status === 'preparing' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပို့ပြီး ✓</button>' : '') +
       (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' : '') +
-      (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>' : '') +
+      (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>'
+        : (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ထုတ်မယ်</button>' : '')) +
       (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
       (['pending', 'payment_failed', 'cancelled'].includes(o.status)
         ? (blockedPhones.some(b => b.phone === normPhoneMM(o.customer_phone))
@@ -1505,9 +1549,10 @@ function bindOrderAction(btn) {
     if (guarded) { btn.disabled = true; btn.textContent = 'လုပ်နေပါတယ်…'; }
     try {
       if (act === 'confirm') {
+        // အတည်ပြုရုံနဲ့ printed မမှတ်ဘူး — တကယ် print ထုတ်မှ မှတ်မယ်။
+        // Print မထုတ်ဘဲ modal ပိတ်ရင် order က အော်ဒါအသစ် ဘက်မှာပဲ ကျန်မယ်။
         await updateOrderStatus(id, 'confirmed');
-        await markOrderPrinted(id);
-        o.status = 'confirmed'; o.printed = true; o.printed_at = new Date().toISOString();
+        o.status = 'confirmed';
         openAdminVoucher(o);
         renderAdminDashboard();
       } else if (act === 'advance') {
@@ -1537,8 +1582,13 @@ function bindOrderAction(btn) {
       } else if (act === 'voucher') {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
-        await printVoucherSmart(o, o.order_items || []);
-        btn.disabled = false; btn.textContent = origText;   // reprint က re-render မလုပ်လို့ ပြန်ဖွင့်ပေးမယ်
+        const ok = await printVoucherSmart(o, o.order_items || []);
+        if (ok && !o.printed) {
+          try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+          renderAdminDashboard();   // print ထုတ်ပြီး ဘက် ရွှေ့သွားမယ်
+        } else {
+          btn.disabled = false; btn.textContent = origText;
+        }
       } else if (act === 'receipt') {
         openAdminVoucher(o, true);
       }
@@ -1570,6 +1620,7 @@ async function openAdminVoucher(o, scrollReceipt) {
       const ok = await printVoucherSmart(o, items);
       if (ok && !o.printed) {
         try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+        if (route === 'admin') renderAdminDashboard();   // modal နောက်က စာရင်း update
       }
     } finally {
       pb.disabled = false; pb.textContent = '🖨️ Print ထုတ်မယ်';
