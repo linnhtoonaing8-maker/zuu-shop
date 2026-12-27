@@ -884,8 +884,8 @@ function renderVoucher() {
 /* ---------- Voucher print (80mm) ---------- */
 function voucherPrintHTML(o, items) {
   return '<h2>' + esc(shopName()) + '</h2>' +
-    '<div style="text-align:center;font-size:11px">အသီးစုံ အချဉ်ပေါင်း</div>' +
-    '<div style="text-align:center;font-weight:800;margin:4px 0">' + esc(o.order_no) + '</div>' +
+    '<div style="text-align:center;font-size:13px">အသီးစုံ အချဉ်ပေါင်း</div>' +
+    '<div style="text-align:center;font-weight:800;font-size:17px;margin:4px 0">' + esc(o.order_no) + '</div>' +
     '<div class="v-row"><span>အမည်</span><span>' + esc(o.customer_name) + '</span></div>' +
     '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
     '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
@@ -901,7 +901,7 @@ function voucherPrintHTML(o, items) {
     '<div class="v-row"><span>စရံ ပေးထား</span><span>' + fmt(o.paid_amount) + ' ကျပ်</span></div>' +
     '<div class="v-row"><span><b>ကျန်ငွေ</b></span><span><b>' + fmt(o.remaining) + ' ကျပ်</b></span></div></div>' +
     collectBoxHTML(o) + noteBoxHTML(o) +
-    '<div style="text-align:center;margin-top:10px;font-size:11px">ကျေးဇူးတင်ပါတယ် 🙏</div>';
+    '<div style="text-align:center;margin-top:10px;font-size:13px">ကျေးဇူးတင်ပါတယ် 🙏</div>';
 }
 function printVoucher(o, items) {
   $('#print-area').innerHTML = voucherPrintHTML(o, items);
@@ -914,88 +914,115 @@ function printVoucher(o, items) {
    PNG output at 640 is exactly the same as before. */
 function drawVoucherCanvas(o, items, W, forPrint) {
   const s = W / 640;
-  const lineH = Math.round(42 * s), top = Math.round(30 * s), pad = Math.round(30 * s);
+  const lineH = Math.round(50 * s), top = Math.round(34 * s), pad = Math.round(16 * s);
   const c = document.createElement('canvas');
   c.width = W;
   const x = c.getContext('2d');
   const font = (w, px) => w + ' ' + Math.round(px * s) + 'px "Noto Sans Myanmar", sans-serif';
-  const wrap = (text, px) => {
-    x.font = font('700', px);
+  const wrap = (text, px, weight, maxW) => {
+    x.font = font(weight || '700', px);
     const words = String(text || '').split(/\s+/).filter(Boolean);
     const lines = []; let cur = '';
     words.forEach(wd => {
       const t = cur ? cur + ' ' + wd : wd;
-      if (x.measureText(t).width > W - pad * 2 && cur) { lines.push(cur); cur = wd; } else cur = t;
+      if (x.measureText(t).width > (maxW || W - pad * 2) && cur) { lines.push(cur); cur = wd; } else cur = t;
     });
     if (cur) lines.push(cur);
     return lines.length ? lines : [''];
   };
-  const addrLines = wrap('လိပ်စာ: ' + orderAddress(o), 26);
+  const BODY = 30;
+  const addrLines = wrap('လိပ်စာ: ' + orderAddress(o), BODY);
   const note = orderNote(o);
-  const noteLines = note ? wrap(note, 24) : [];
-  const collectH = Math.round(128 * s);
-  const rows = 14 + items.length + addrLines.length + (note ? noteLines.length + 1 : 0);
-  c.height = top + rows * lineH + collectH + Math.round(90 * s);
+  const noteLines = note ? wrap(note, 28, '700', W - pad * 2 - Math.round(28 * s)) : [];
+  /* label + value တစ်ကြောင်းထဲ မဆန့်ရင် value ကို နောက်ကြောင်း ညာဘက်မှာ ပြမယ် */
+  const rowLines = (a, b, bold) => {
+    x.font = font('700', BODY);
+    const aw = x.measureText(a).width;
+    x.font = font(bold ? '800' : '700', BODY);
+    const bw = x.measureText(b).width;
+    return (aw + bw + Math.round(20 * s) > W - pad * 2) ? 2 : 1;
+  };
+  const payLabel = PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method;
+  let extra = rowLines('ငွေရှင်းနည်း', payLabel) - 1 + rowLines('အမည်', o.customer_name) - 1;
+  items.forEach(it => { extra += rowLines(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်') - 1; });
+  const collectH = Math.round(158 * s);
+  const rows = 14 + items.length + addrLines.length + extra + (note ? noteLines.length + 1 : 0);
+  c.height = top + rows * lineH + collectH + Math.round(100 * s);
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height);
-  x.fillStyle = forPrint ? '#000' : '#15803D'; x.font = font('800', 30);
-  x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + Math.round(10 * s));
-  x.fillStyle = '#000'; x.font = font('700', 20);
-  x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + Math.round(42 * s));
-  x.font = font('800', 26);
-  x.fillText(o.order_no, W / 2, top + Math.round(84 * s));
+  x.fillStyle = forPrint ? '#000' : '#15803D'; x.font = font('800', 38);
+  x.textAlign = 'center'; x.fillText(shopName(), W / 2, top + Math.round(14 * s));
+  x.fillStyle = '#000'; x.font = font('700', 24);
+  x.fillText('အသီးစုံ အချဉ်ပေါင်း', W / 2, top + Math.round(52 * s));
+  x.font = font('800', 34);
+  x.fillText(o.order_no, W / 2, top + Math.round(100 * s));
   x.textAlign = 'left';
-  let y = top + Math.round(130 * s);
+  let y = top + Math.round(152 * s);
   const row = (a, b, bold) => {
-    x.font = font(bold ? '800' : '700', 26);
+    if (rowLines(a, b, bold) === 2) {
+      x.font = font('700', BODY); x.fillText(a, pad, y); y += lineH;
+      x.font = font(bold ? '800' : '700', BODY);
+      x.textAlign = 'right'; x.fillText(b, W - pad, y); x.textAlign = 'left';
+      y += lineH; return;
+    }
+    x.font = font('700', BODY);
     x.fillText(a, pad, y);
+    x.font = font(bold ? '800' : '700', BODY);
     x.textAlign = 'right'; x.fillText(b, W - pad, y); x.textAlign = 'left';
     y += lineH;
   };
   row('အမည်', o.customer_name);
   row('ဖုန်း', o.customer_phone);
   row('မြို့နယ်', o.township);
-  x.font = font('700', 26);
+  x.font = font('700', BODY);
   addrLines.forEach(l => { x.fillText(l, pad, y); y += lineH; });
-  row('ငွေရှင်းနည်း', PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method);
+  row('ငွေရှင်းနည်း', payLabel);
   row('မှာယူချိန်', fmtDate(o.created_at));
-  y += Math.round(6 * s); x.font = font('800', 24);
+  y += Math.round(8 * s); x.font = font('800', 28);
   x.fillText('မှာယူသည့်အမျိုးအစား', pad, y); y += lineH;
   items.forEach(it => row(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်'));
-  y += Math.round(4 * s);
-  x.strokeStyle = '#999'; x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke(); y += lineH;
+  y += Math.round(6 * s);
+  x.strokeStyle = '#000'; x.lineWidth = Math.max(2, Math.round(3 * s));
+  x.beginPath(); x.moveTo(pad, y); x.lineTo(W - pad, y); x.stroke(); y += lineH;
   row('ပစ္စည်းဖိုး', fmt(o.product_total) + ' ကျပ်');
   row('ပို့ခ', fmt(o.delivery_fee) + ' ကျပ်');
   row('စုစုပေါင်း', fmt(o.total) + ' ကျပ်', true);
   row('စရံ ပေးထား', fmt(o.paid_amount) + ' ကျပ်');
   row('ကျန်ငွေ', fmt(o.remaining) + ' ကျပ်', true);
-  /* ကောက်ခံငွေ အကွက်ကြီး (print မှာ အမည်း၊ PNG မှာ အစိမ်း) */
+  /* ကောက်ခံငွေ အကွက်ကြီး — print မှာ အဖြူခံ + အနက်အနားသတ်ထူ + စာအနက်ကြီး
+     (အနက်ခံ စာဖြူက thermal မှာ မှုံလို့)၊ PNG မှာ အစိမ်းခံ စာဖြူ */
   const ci = collectInfo(o);
-  const boxY = y - Math.round(26 * s);
-  x.fillStyle = forPrint ? '#000' : '#15803D';
+  const boxY = y - Math.round(32 * s);
   x.beginPath();
   if (x.roundRect) x.roundRect(pad, boxY, W - pad * 2, collectH, Math.round(14 * s));
   else x.rect(pad, boxY, W - pad * 2, collectH);
-  x.fill();
-  x.fillStyle = '#fff'; x.textAlign = 'center';
-  x.font = font('700', 22);
-  x.fillText(ci.collect > 0 ? 'Deli ကောက်ခံရမယ့်ငွေ' : 'ငွေရှင်းပြီး ✓', W / 2, boxY + Math.round(36 * s));
-  x.font = font('800', 40);
-  x.fillText(fmt(ci.collect) + ' ကျပ်', W / 2, boxY + Math.round(82 * s));
-  x.font = font('700', 20);
-  x.fillText(ci.sub, W / 2, boxY + Math.round(112 * s));
+  if (forPrint) {
+    x.fillStyle = '#fff'; x.fill();
+    x.strokeStyle = '#000'; x.lineWidth = Math.max(3, Math.round(7 * s)); x.stroke();
+    x.fillStyle = '#000';
+  } else {
+    x.fillStyle = '#15803D'; x.fill();
+    x.fillStyle = '#fff';
+  }
+  x.textAlign = 'center';
+  x.font = font('800', 27);
+  x.fillText(ci.collect > 0 ? 'Deli ကောက်ခံရမယ့်ငွေ' : 'ငွေရှင်းပြီး ✓', W / 2, boxY + Math.round(42 * s));
+  x.font = font('800', 54);
+  x.fillText(fmt(ci.collect) + ' ကျပ်', W / 2, boxY + Math.round(100 * s));
+  x.font = font('700', 24);
+  x.fillText(ci.sub, W / 2, boxY + Math.round(138 * s));
   x.textAlign = 'left';
-  y = boxY + collectH + Math.round(40 * s);
+  y = boxY + collectH + Math.round(48 * s);
   if (note) {
-    const nbH = (noteLines.length + 1) * lineH + Math.round(14 * s);
-    x.strokeStyle = '#000'; x.lineWidth = Math.max(1, Math.round(2 * s));
+    const nbH = (noteLines.length + 1) * lineH + Math.round(18 * s);
+    x.strokeStyle = '#000'; x.lineWidth = Math.max(2, Math.round(4 * s));
     x.beginPath();
-    if (x.roundRect) x.roundRect(pad, y - Math.round(30 * s), W - pad * 2, nbH, Math.round(12 * s));
-    else x.rect(pad, y - Math.round(30 * s), W - pad * 2, nbH);
+    if (x.roundRect) x.roundRect(pad, y - Math.round(34 * s), W - pad * 2, nbH, Math.round(12 * s));
+    else x.rect(pad, y - Math.round(34 * s), W - pad * 2, nbH);
     x.stroke();
-    x.fillStyle = '#000'; x.font = font('800', 24);
-    x.fillText('မှတ်ချက်', pad + Math.round(14 * s), y); y += lineH;
-    x.font = font('700', 24);
-    noteLines.forEach(l => { x.fillText(l, pad + Math.round(14 * s), y); y += lineH; });
+    x.fillStyle = '#000'; x.font = font('800', 28);
+    x.fillText('မှတ်ချက်', pad + Math.round(16 * s), y); y += lineH;
+    x.font = font('700', 28);
+    noteLines.forEach(l => { x.fillText(l, pad + Math.round(16 * s), y); y += lineH; });
   }
   return c;
 }
