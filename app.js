@@ -11,7 +11,19 @@ const TERMS = [
   'လာပို့တဲ့ခါ ၁၀မိနစ်တွင်း ဖုန်းကိုင်ပေးပါရှင့်။ ၂ရက်တွင်း ဆက်သွယ် မရတာ / ရက်ချိန်းတာ ဖြစ်ခဲ့ရင် စရံ အဆုံးပါနော်။ ပို့တဲ့ရက်မှာ ဆက်သွယ်မရတာ/ရက်ချိန်းတာရှိလို့ အသီးတွေ မကောင်းတော့ရင် တာဝန်မယူပါဘူးနော်။',
   '‼️ပစ္စည်းလေး ရောက်တဲ့အခါ deli ရှေ့ ဖြစ်စေ / ကားဂိတ်မှာ ဖြစ်စေ ဖောက်စစ်ပေးပါနော်။ deli ရှေ့ (သို့) ဂိတ်တွင် ဖောက်မစစ်ဘဲ ပစ္စည်းကျန်တာ/မှားတာ ဖြစ်လျှင် တာဝန်ယူလို့မရလို့ပါနော်။',
   '‼️ဖောက်မစစ်နိုင်ပါက စပြီး ဖောက်တဲ့ vd ရိုက်ပို့ပေးပါရှင့်',
-  '❌ ပစ္စည်းမစစ်ဘဲ ကျန်ပါက တာဝန်မယူပါ'
+  '❌ ပစ္စည်းမစစ်ဘဲ ကျန်ပါက တာဝန်မယူပါ',
+  '‼️ Delivery ပို့ချိန်ကို အတိအကျ သတ်မှတ်ပေးလို့ မရပါဘူးနော်။ လမ်းကြောင်းအလိုက် အစဉ်လိုက် ပို့တာမို့ အချိန်အတိအကျ ချိန်းထားရင်တောင် နောက်ကျနိုင်ပါတယ်ရှင့်။'
+];
+
+/* ---------- မှတ်ချက် ရွေးစရာများ (ဆိုင်က သတ်မှတ်ထားတာ၊ free text မရှိ) ---------- */
+const NOTE_OPTIONS = [
+  'ရုံးချိန်အတွင်း ပို့ရန်',
+  'Delivery မအပ်ခင် ဖုန်းကြိုဆက်ရန်',
+  'လာပို့ခါနီး ၁ နာရီ ကြိုဆက်ရန်',
+  'ညနေ ၅ နာရီနောက်ပိုင်း ပို့ရန်',
+  'အိမ်ရှေ့မှာ ထားခဲ့ပါ',
+  'လုံခြုံရေးဂိတ်မှာ ထားခဲ့ပါ',
+  'အောက်ဆင်းယူပါမယ်'
 ];
 
 /* ---------- ကိုယ်ရေးကိုယ်တာ မူဝါဒ (Privacy Policy) ---------- */
@@ -67,7 +79,7 @@ let trackError = '';
 let detailsOpen = {};     // productId -> bool
 
 const co = {
-  name: '', phone: '', township: '', address: '', note: '',
+  name: '', phone: '', township: '', address: '', note: '', noteOpts: [], noteOpen: false,
   method: null, terms: false, busGate: '',
   transferType: null, transferAmount: '', senderName: '', txnLast6: '',
   amountEdited: false
@@ -519,7 +531,13 @@ function renderCheckout() {
       '<div class="field" id="fTown"><label>မြို့နယ် *</label><select id="inTown"><option value="">— မြို့နယ် ရွေးပါ —</option>' + townshipOpts + '</select><div class="field-error">မြို့နယ် ရွေးပေးပါ</div><div class="hint" id="townNote"></div></div>' +
       '<div class="field hidden" id="fGate"><label>ရောက်မယ့် မြို့ / ကားဂိတ် *</label><input id="inGate" value="' + esc(co.busGate) + '" placeholder="ဥပမာ မန္တလေး — ရွှေမန္တလာ ဂိတ်"><div class="field-error">မြို့ / ဂိတ် ဖြည့်ပေးပါ</div></div>' +
       '<div class="field"><label>လိပ်စာ အပြည့်အစုံ *</label><textarea id="inAddr" rows="2" placeholder="ရပ်ကွက် / လမ်း / အိမ်အမှတ်">' + esc(co.address) + '</textarea><div class="field-error">လိပ်စာ ဖြည့်ပေးပါ</div></div>' +
-      '<div class="field"><label>မှတ်ချက် (မဖြစ်မနေ မဟုတ်)</label><input id="inNote" value="' + esc(co.note) + '" placeholder="ဥပမာ ဖုန်းဆက်ပြီး လာပို့ပါ"></div>' +
+      '<div class="field"><button type="button" class="note-toggle" id="noteToggle"><span id="noteToggleLbl">' +
+        (co.noteOpts.length ? '📝 မှတ်ချက် ' + co.noteOpts.length + ' ခု ရွေးထားတယ်' : '📝 မှတ်ချက် ထည့်ရန် (လိုအပ်ရင်)') +
+        '</span><span id="noteArrow">' + (co.noteOpen ? '▴' : '▾') + '</span></button>' +
+        '<div class="note-opts' + (co.noteOpen ? '' : ' hidden') + '" id="noteOpts">' +
+        NOTE_OPTIONS.map((n, i) =>
+          '<label class="check-line note-opt"><input type="checkbox" data-note="' + i + '"' + (co.noteOpts.includes(n) ? ' checked' : '') + '> <span>' + esc(n) + '</span></label>').join('') +
+        '</div></div>' +
     '</div>' +
 
     '<div class="card checkout-section" id="secPay"><div class="section-title"><span class="sec-badge" id="badgePay">၂</span> 💳 ငွေရှင်းနည်း ရွေးပါ</div>' +
@@ -551,7 +569,22 @@ function renderCheckout() {
   $('#inName').addEventListener('input', e => { co.name = e.target.value; validateCheckout(); });
   $('#inPhone').addEventListener('input', e => { co.phone = e.target.value; validateCheckout(); });
   $('#inAddr').addEventListener('input', e => { co.address = e.target.value; validateCheckout(); });
-  $('#inNote').addEventListener('input', e => { co.note = e.target.value; });
+  $('#noteToggle').addEventListener('click', () => {
+    co.noteOpen = !co.noteOpen;
+    $('#noteOpts').classList.toggle('hidden', !co.noteOpen);
+    $('#noteArrow').textContent = co.noteOpen ? '▴' : '▾';
+  });
+  document.querySelectorAll('[data-note]').forEach(cb =>
+    cb.addEventListener('change', () => {
+      const txt = NOTE_OPTIONS[Number(cb.dataset.note)];
+      co.noteOpts = cb.checked
+        ? NOTE_OPTIONS.filter(n => n === txt || co.noteOpts.includes(n))
+        : co.noteOpts.filter(n => n !== txt);
+      co.note = co.noteOpts.join('၊ ');
+      $('#noteToggleLbl').textContent = co.noteOpts.length
+        ? '📝 မှတ်ချက် ' + co.noteOpts.length + ' ခု ရွေးထားတယ်'
+        : '📝 မှတ်ချက် ထည့်ရန် (လိုအပ်ရင်)';
+    }));
   $('#inGate').addEventListener('input', e => { co.busGate = e.target.value; validateCheckout(); });
   $('#inTown').addEventListener('change', e => {
     co.township = e.target.value;
@@ -760,6 +793,7 @@ async function placeOrder() {
     }
     cart = {}; saveCart();
     co.transferType = null; co.transferAmount = ''; co.senderName = ''; co.txnLast6 = ''; co.amountEdited = false; co.method = null; co.terms = false;
+    co.note = ''; co.noteOpts = []; co.noteOpen = false;
     navTo(3, false);
     toast('Order တင်ပြီးပါပြီ ✅');
   } catch (e) {
