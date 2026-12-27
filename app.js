@@ -41,7 +41,7 @@ const PRIVACY_CONTACT_HTML = 'ဆက်သွယ်ရန် — ဖုန်း
 const CAT_LABELS = { food: 'စားသောက်ကုန်', nails: 'လက်သည်း', lashes: 'မျက်တောင်' };
 const STATUS_LABELS = {
   pending: 'စောင့်နေသည်', confirmed: 'အတည်ပြု', preparing: 'ပြင်ဆင်နေသည်',
-  delivered: 'ပို့ပြီး', cancelled: 'ပယ်ဖျက်'
+  delivered: 'ပို့ပြီး', cancelled: 'ပယ်ဖျက်', payment_failed: 'ငွေမဝင်'
 };
 const STATUS_ORDER = ['pending', 'confirmed', 'preparing', 'delivered'];
 const PAY_METHODS = [
@@ -479,7 +479,11 @@ async function doTrack() {
     const idx = STATUS_ORDER.indexOf(o.status);
     out.innerHTML = '<div class="card track-result">' +
       '<div class="v-order-no">' + esc(o.order_no) + '</div>' +
-      timelineHTML(o.status) +
+      (o.status === 'payment_failed'
+        ? '<div class="pay-failed-box">⚠️ <b>ငွေလွှဲ မရောက်သေးပါရှင့်</b><br>' +
+          'ဆိုင်က ပြေစာစစ်ပြီးပါပြီ၊ ငွေလွှဲ မဝင်သေးလို့ အော်ဒါကို အတည်မပြုရသေးပါဘူး။ ' +
+          'ငွေလွှဲပြီးသားဆိုရင် ဆိုင်ကို ဖုန်းဆက်ပေးပါနော် — <a href="tel:+959690951338">09 690951338</a></div>'
+        : timelineHTML(o.status)) +
       '<div class="v-row"><span>အခြေအနေ</span><b>' + STATUS_LABELS[o.status] + '</b></div>' +
       items.map(it => '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty + '</span><span>' + fmt(it.price * it.qty) + '</span></div>').join('') +
       '<div class="v-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(o.product_total) + ' ကျပ်</span></div>' +
@@ -1353,8 +1357,8 @@ async function refreshAdminData() {
 }
 
 function renderAdminDashboard() {
-  const pending = adminOrders.filter(o => o.status === 'pending').length;
-  const sales = adminOrders.filter(o => o.status !== 'cancelled')
+  const pending = adminOrders.filter(o => o.status === 'pending' || o.status === 'payment_failed').length;
+  const sales = adminOrders.filter(o => ['confirmed', 'preparing', 'delivered'].includes(o.status))
     .reduce((a, o) => a + (o.total || 0), 0);
   app().innerHTML =
     '<div class="page">' +
@@ -1435,10 +1439,11 @@ function orderCardHTML(o) {
         ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
         : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
     '<div class="oc-actions">' +
-      (o.status === 'pending' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✓ အတည်ပြု + ဘောင်ချာထုတ်</button>' : '') +
+      (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✓ အတည်ပြု + ဘောင်ချာထုတ်</button>' : '') +
+      (o.status === 'pending' ? '<button class="btn btn-payfail btn-sm" data-act="payfail" data-id="' + o.id + '">❌ ငွေမဝင်ပါ — Customer ကို အသိပေးမယ်</button>' : '') +
       (o.status === 'confirmed' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပြင်ဆင်နေသည် →</button>' : '') +
       (o.status === 'preparing' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပို့ပြီး ✓</button>' : '') +
-      '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' +
+      (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' : '') +
       (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>' : '') +
       (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
     '</div></div>';
@@ -1451,7 +1456,7 @@ function bindOrderAction(btn) {
     const o = adminOrders.find(x => x.id === id);
     if (!o || btn.disabled) return;
     // ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန် — server ကို သွားတဲ့ လုပ်ဆောင်ချက် (confirm/advance/reprint) တွေမှာ နှိပ်တာနဲ့ ခလုတ် ပိတ်မယ်
-    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel');
+    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel' || act === 'payfail');
     const origText = btn.textContent;
     if (guarded) { btn.disabled = true; btn.textContent = 'လုပ်နေပါတယ်…'; }
     try {
@@ -1467,6 +1472,12 @@ function bindOrderAction(btn) {
         o.status = next;
         renderAdminDashboard();
         toast('အခြေအနေ ပြောင်းပြီးပါပြီ — ' + STATUS_LABELS[next]);
+      } else if (act === 'payfail') {
+        if (!confirm('ငွေမဝင်သေးဘူးလို့ မှတ်မလား? (' + o.order_no + ') Customer က order စစ်ရင် ငွေမရောက်သေးကြောင်း မြင်ရမယ်။')) { btn.disabled = false; btn.textContent = origText; return; }
+        await updateOrderStatus(id, 'payment_failed');
+        o.status = 'payment_failed';
+        renderAdminDashboard();
+        toast('ငွေမဝင် လို့ မှတ်ပြီးပါပြီ');
       } else if (act === 'cancel') {
         if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'cancelled');
@@ -1493,12 +1504,14 @@ async function openAdminVoucher(o, scrollReceipt) {
   openModal('<button class="modal-close" id="mClose">✕</button><h3>ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
     '<div class="voucher">' + voucherPrintHTML(o, items) + '</div>' +
     '<div class="receipt-section" id="receiptSection"><h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">ပြေစာပုံ ဖွင့်နေပါတယ်…</div></div>' +
-    '<div class="btn-row mt">' +
-      '<button class="btn btn-outline" id="mPrint">🖨️ Print ထုတ်မယ်</button>' +
-      '<button class="btn" id="mPng">⬇️ PNG</button>' +
-    '</div>');
+    (['confirmed', 'preparing', 'delivered'].includes(o.status)
+      ? '<div class="btn-row mt">' +
+          '<button class="btn btn-outline" id="mPrint">🖨️ Print ထုတ်မယ်</button>' +
+          '<button class="btn" id="mPng">⬇️ PNG</button>' +
+        '</div>'
+      : '<div class="alert warn mt">အတည်မပြုရသေးလို့ ဘောင်ချာ print ထုတ်လို့ မရပါ — ငွေဝင်မှ အတည်ပြုပါ</div>'));
   $('#mClose').addEventListener('click', closeModal);
-  $('#mPrint').addEventListener('click', async () => {
+  $('#mPrint')?.addEventListener('click', async () => {
     const pb = $('#mPrint');
     if (!pb || pb.disabled) return;
     pb.disabled = true; pb.textContent = 'Print ထုတ်နေပါတယ်…';   // Print နှစ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
@@ -1511,7 +1524,7 @@ async function openAdminVoucher(o, scrollReceipt) {
       pb.disabled = false; pb.textContent = '🖨️ Print ထုတ်မယ်';
     }
   });
-  $('#mPng').addEventListener('click', () => downloadVoucherPNG(o, items));
+  $('#mPng')?.addEventListener('click', () => downloadVoucherPNG(o, items));
   const sec = $('#receiptSection');
   try {
     if (o.transfer_type) {
@@ -1572,7 +1585,7 @@ function prepList(orders) {
   }));
   return {
     orderCount: active.length, totalQty,
-    pendingCount: orders.filter(o => o.status === 'pending').length,
+    pendingCount: orders.filter(o => o.status === 'pending' || o.status === 'payment_failed').length,
     rows: Object.values(map).sort((x, y) => y.qty - x.qty)
   };
 }
@@ -1582,10 +1595,10 @@ function salesStats(orders, period, nowMs) {
   const [start, end] = periodRange(period, nowMs);
   const inPeriod = orders.filter(o => {
     const t = new Date(o.created_at).getTime();
-    return t >= start && t < end && o.status !== 'cancelled';
+    return t >= start && t < end && o.status !== 'cancelled' && o.status !== 'payment_failed';
   });
   const sale = inPeriod.filter(isSaleOrder);
-  const pending = inPeriod.filter(o => o.status === 'pending');
+  const pending = inPeriod.filter(o => o.status === 'pending' || o.status === 'payment_failed');
   const sum = (list, f) => list.reduce((acc, o) => acc + (o[f] || 0), 0);
   const map = {};
   sale.forEach(o => (o.order_items || []).forEach(it => {

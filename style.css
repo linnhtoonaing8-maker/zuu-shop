@@ -369,6 +369,10 @@ a { color: var(--green); }
 .st-preparing { background: #DBEAFE; color: #1D4ED8; }
 .st-delivered { background: #E5E7EB; color: #374151; }
 .st-cancelled { background: #FEE2E2; color: var(--red); }
+.st-payment_failed { background: #dc2626; color: #fff; }
+.btn-payfail { background: #fff; color: #dc2626; border: 1.5px solid #dc2626; }
+.pay-failed-box { background: #fef2f2; border: 1.5px dashed #dc2626; border-radius: 10px; padding: 12px; font-size: 15px; color: #991b1b; line-height: 1.6; margin: 10px 0; }
+.pay-failed-box a { color: #991b1b; font-weight: 700; }
 .order-card .oc-line { font-size: 13.5px; padding: 1.5px 0; }
 .order-card .oc-line b { font-weight: 700; }
 .order-card .oc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
