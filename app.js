@@ -38,7 +38,7 @@ const PRIVACY = [
 /* ဆက်သွယ်ရန် အပိုဒ် — နှိပ်လို့ရတဲ့ link တွေ (ဖုန်း → dialer, Telegram → support bot) */
 const PRIVACY_CONTACT_HTML = 'ဆက်သွယ်ရန် — ဖုန်း <a href="tel:+959690951338">09 690951338</a> • Telegram <a href="https://t.me/Zuuzuushopsupport_bot" target="_blank" rel="noopener">@Zuuzuushopsupport_bot</a>';
 
-const CAT_LABELS = { food: 'စားသောက်ကုန်', nails: 'လက်သည်း', lashes: 'မျက်တောင်' };
+const CAT_LABELS = { food: 'စားသောက်ကုန်', beauty: 'အလှကုန်', nails: 'အလှကုန်', lashes: 'အလှကုန်' };
 const STATUS_LABELS = {
   pending: 'စောင့်နေသည်', confirmed: 'အတည်ပြု', preparing: 'ပြင်ဆင်နေသည်',
   delivered: 'ပို့ပြီး', cancelled: 'ပယ်ဖျက်', payment_failed: 'ငွေမဝင်'
@@ -289,8 +289,15 @@ async function loadData(silent) {
 }
 
 /* ---------- Render root ---------- */
+/* အလှကုန် tab မှာပဲ ပန်းရောင် — checkout/ဘောင်ချာ/Admin အစိမ်းပဲ */
+function applyTheme() {
+  document.body.classList.toggle('beauty-theme',
+    route === 'customer' && step === 1 && category === 'beauty');
+}
+
 function render() {
   if (route === 'admin' && !adminUser) route = 'customer';
+  applyTheme();
   document.body.classList.toggle('admin-mode', route === 'admin');
   $('#stepsBar').style.display = route === 'admin' ? 'none' : '';
   $('#siteFooter').style.display = route === 'admin' ? 'none' : '';
@@ -372,7 +379,7 @@ function renderProducts() {
   app().innerHTML =
     '<div class="page">' + empty +
     '<div class="cat-bar">' +
-      ['food', 'nails', 'lashes'].map(c =>
+      ['food', 'beauty'].map(c =>
         '<button class="cat-btn' + (category === c ? ' active' : '') + '" data-cat="' + c + '">' + CAT_LABELS[c] + '</button>'
       ).join('') +
     '</div>' +
@@ -387,7 +394,7 @@ function renderProducts() {
     '</div>';
 
   document.querySelectorAll('.cat-btn').forEach(b =>
-    b.addEventListener('click', () => { category = b.dataset.cat; renderProducts(); renderCartBar(); }));
+    b.addEventListener('click', () => { category = b.dataset.cat; applyTheme(); renderProducts(); renderCartBar(); }));
   const lm = $('#loadMoreBtn');
   if (lm) lm.addEventListener('click', () => {
     const now = Date.now();
@@ -402,7 +409,7 @@ function renderProducts() {
 
 function productPhotoHTML(p) {
   if (p.image_url) return '<div class="p-photo"><img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy"></div>';
-  return '<div class="p-photo ph"><span class="emoji">🥭</span><span class="ph-text">ဓာတ်ပုံ မကြာမီ</span></div>';
+  return '<div class="p-photo ph"><span class="emoji">' + (p.category === 'beauty' ? '💅' : '🥭') + '</span><span class="ph-text">ဓာတ်ပုံ မကြာမီ</span></div>';
 }
 
 function priceHTML(p) {
@@ -1846,7 +1853,7 @@ function renderAdminProducts() {
   body.innerHTML =
     '<div class="card"><div class="section-title">➕ ပစ္စည်း အသစ် ထည့်ရန်</div>' +
       '<div class="field"><label>အမည် *</label><input id="npName" placeholder="ဥပမာ သီးစုံချဉ်ပေါင်း"></div>' +
-      '<div class="field"><label>အမျိုးအစား</label><select id="npCat"><option value="food">စားသောက်ကုန်</option><option value="nails">လက်သည်း</option><option value="lashes">မျက်တောင်</option></select></div>' +
+      '<div class="field"><label>အမျိုးအစား</label><select id="npCat"><option value="food">စားသောက်ကုန်</option><option value="beauty">အလှကုန်</option></select></div>' +
       '<div class="field"><label>ဈေးနှုန်း (ကျပ်) *</label><input id="npPrice" type="number" min="0" placeholder="17500"></div>' +
       '<div class="field"><label>လျော့ဈေး % (မလျော့ရင် 0)</label><input id="npDisc" type="number" min="0" max="90" placeholder="0"></div>' +
       '<div class="field"><label>အလေးချိန် / ထုပ်</label><input id="npPack" placeholder="ဥပမာ ၁ ဗူး / ၁ ထုပ်"></div>' +

@@ -30,6 +30,13 @@ body {
   padding-bottom: 92px; /* sticky cart bar အတွက် */
 }
 body.admin-mode { padding-bottom: 24px; }
+/* အလှကုန် tab — နောက်ခံ အဖြူပဲ၊ ခလုတ်/ဈေး/ခေါင်းစဉ် ပန်းရောင် (Htoo 2026-12-27) */
+body.beauty-theme {
+  --green: #db2777;
+  --green-dark: #9d174d;
+  --green-light: #fbcfe8;
+  --green-pale: #fdf2f8;
+}
 img { max-width: 100%; display: block; }
 button { font-family: inherit; cursor: pointer; }
 input, select, textarea { font-family: inherit; font-size: 15px; }
