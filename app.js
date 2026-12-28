@@ -56,8 +56,6 @@ let PRODUCTS = [], TOWNSHIPS = [], SETTINGS = {};
 let DATA_ERROR = '';
 let cart = {};            // productId -> qty
 let category = 'food';
-let visibleCount = {};      // အမျိုးအစားတစ်ခုစီ ဘယ်လောက်ထိ ပြထားလဲ (load-more)
-let lastLoadMoreAt = 0;     // ပိုကြည့်မယ် ခလုတ် ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန်
 let step = 1;             // 1 products, 2 checkout, 3 voucher
 let lastOrder = null;     // တင်ပြီးတဲ့ အော်ဒါ (voucher ပြရန်)
 let lastOrderItems = [];
@@ -242,6 +240,7 @@ async function init() {
   }, { passive: true });
 
   $('#accountBtn').addEventListener('click', openAccountSheet);
+  $('#trackHeaderBtn').addEventListener('click', openTrack);
   $('#termsFooterLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
   $('#privacyFooterLink').addEventListener('click', e => { e.preventDefault(); openPrivacyModal(); });
 
@@ -318,6 +317,7 @@ function render() {
   $('#stepsBar').style.display = route === 'admin' ? 'none' : '';
   $('#siteFooter').style.display = route === 'admin' ? 'none' : '';
   $('#accountBtn').style.display = route === 'admin' ? 'none' : '';
+  $('#trackHeaderBtn').style.display = route === 'admin' ? 'none' : '';
   updateSteps();
   if (route === 'admin') { renderCartBar(); renderAdmin(); return; }  // Admin မှာ cart bar မပြဘူး
   if (step === 1) renderProducts();
@@ -346,6 +346,17 @@ function navTo(n, back) {
   if (page) page.classList.add(back ? 'page-enter-back' : 'page-enter');
 }
 
+/* Header က Order စစ် — ပစ္စည်းမျက်နှာအောက်က စစ်တဲ့နေရာကို ဆင်းသွားမယ် */
+function openTrack() {
+  if (route !== 'customer' || step !== 1) { route = 'customer'; step = 1; render(); }
+  const card = $('#trackCard');
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const inp = $('#trackNo');
+    if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 450);
+  }
+}
+
 function renderCartBar() {
   let bar = document.querySelector('.cart-bar');
   if (route !== 'customer' || step !== 1) { if (bar) bar.remove(); return; }
@@ -361,42 +372,46 @@ function renderCartBar() {
   const btn = bar.querySelector('#cartGoBtn');
   const n = cartCount();
   btn.disabled = n === 0;
-  btn.textContent = n === 0
-    ? 'ပစ္စည်း ရွေးပေးပါ'
-    : '🛒 ' + n + ' မျိုး • ' + fmt(productTotal()) + ' ကျပ် — Order တင်မယ်';
+  btn.innerHTML = n === 0
+    ? '<span class="cart-left"><span class="cart-count">🛒 ပစ္စည်း ရွေးပေးပါ</span></span>' +
+      '<span class="cart-go">Order တင်မယ် ⟶</span>'
+    : '<span class="cart-left"><span class="cart-count">🛒 ' + n + ' မျိုး</span>' +
+      '<span class="cart-amount">' + fmt(productTotal()) + ' ကျပ်</span></span>' +
+      '<span class="cart-go">Order တင်မယ် ⟶</span>';
 }
 
 /* ============================================================
    CUSTOMER — Step 1: ပစ္စည်း ရွေး
    ============================================================ */
-const PAGE_SIZE = 8;   // တစ်ခါ ပြမယ့် ပစ္စည်း အရေအတွက် (၂ တိုင် × ၄ တန်း)
+function popularStripHTML(popular) {
+  return '<div class="section-title">🔥 လူကြိုက်အများဆုံး</div>' +
+    '<div class="pop-strip">' + popular.map(p => {
+      const short = String(p.name || '').split(' ')[0];
+      const photo = p.image_url
+        ? '<img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy">'
+        : '<span class="pop-emoji">' + (p.category === 'beauty' ? '💅' : '🥭') + '</span>';
+      return '<button class="pop-chip" data-pop-jump="' + p.id + '">' + photo +
+        '<span class="pop-text"><span class="pop-name">' + esc(short) + '</span>' +
+        '<span class="pop-price">' + fmt(effPrice(p)) + ' ကျပ်</span></span></button>';
+    }).join('') + '</div>';
+}
 
 function renderProducts() {
   const list = PRODUCTS.filter(p => p.category === category);
   const empty = DATA_ERROR
     ? '<div class="alert err">' + esc(DATA_ERROR) + '<br><button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div>'
     : '';
-  const visible = visibleCount[category] || PAGE_SIZE;
   let catBody = '';
   if (list.length) {
-    const shown = list.slice(0, visible);
-    // 🔥 လူကြိုက်အများဆုံး — Admin ရွေးထားတာတွေ အပေါ်မှာ သီးခြား (category တစ်ခုကို ၄ ခုအထိ)
-    // is_popular column မရှိသေးရင် (SQL မ� run ရသေး) အပိုင်း မပေါ်ဘူး၊ website မပျက်ဘူး
+    // 🔥 လူကြိုက်အများဆုံး — အတန်းသေး တစ်ကြောင်းတည်း (category တစ်ခုကို ၄ ခုအထိ)
+    // is_popular column မရှိသေးရင် (SQL မ run ရသေး) အပိုင်း မပေါ်ဘူး၊ website မပျက်ဘူး
     const popular = list.filter(p => p.is_popular === true).slice(0, 4);
     if (popular.length) {
-      catBody =
-        '<div class="section-title">🔥 လူကြိုက်အများဆုံး</div>' +
-        '<div class="grid">' + popular.map(p => productCardHTML(p, true)).join('') + '</div>' +
-        '<div class="section-title" style="margin-top:20px">ပစ္စည်းအားလုံး</div>';
+      catBody = popularStripHTML(popular) +
+        '<div class="section-title" style="margin-top:18px">ပစ္စည်းအားလုံး</div>';
     }
-    catBody += '<div class="grid">' + shown.map(p => productCardHTML(p)).join('') + '</div>';
-    const rest = list.length - shown.length;
-    if (rest > 0) {
-      const moreLabel = category === 'beauty'
-        ? '⬇️ အလှတွေ ကျန်သေးတယ် ✨ · နောက် ' + rest + ' ခု'
-        : '⬇️ အရသာတွေ ကျန်သေးတယ် 😋 · နောက် ' + rest + ' ခု';
-      catBody += '<div class="load-more-wrap"><button class="btn btn-outline" id="loadMoreBtn">' + moreLabel + '</button></div>';
-    }
+    // ပစ္စည်း အကုန် အစဉ်လိုက် — load-more မရှိ၊ scroll ဆွဲရင် အကုန်ပေါ်
+    catBody += '<div class="plist">' + list.map(p => productCardHTML(p)).join('') + '</div>';
   } else if (category === 'food') {
     catBody = '<div class="coming-soon"><div class="big">🍲</div><b>ပစ္စည်း မရှိသေးပါ</b>မကြာမီ ပစ္စည်းတွေ ထည့်ပေးပါမယ်</div>';
   } else {
@@ -412,7 +427,7 @@ function renderProducts() {
       ).join('') +
     '</div>' +
     catBody +
-    '<div class="card mt"><div class="section-title">🔍 အော်ဒါ အခြေအနေ စစ်ရန်</div>' +
+    '<div class="card mt" id="trackCard"><div class="section-title">🔍 အော်ဒါ အခြေအနေ စစ်ရန်</div>' +
       '<div class="muted" style="margin-bottom:10px">Order နံပါတ် + ဖုန်းနံပါတ် နဲ့ စစ်လို့ရပါတယ်</div>' +
       '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-123456" autocomplete="off"></div>' +
       '<div class="field"><label>ဖုန်းနံပါတ်</label><input id="trackPhone" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="off"></div>' +
@@ -423,14 +438,15 @@ function renderProducts() {
 
   document.querySelectorAll('.cat-btn').forEach(b =>
     b.addEventListener('click', () => { category = b.dataset.cat; applyTheme(); renderProducts(); renderCartBar(); }));
-  const lm = $('#loadMoreBtn');
-  if (lm) lm.addEventListener('click', () => {
-    const now = Date.now();
-    if (now - lastLoadMoreAt < 600) return;   // 0.6 စက္ကန့်အတွင်း ထပ်နှိပ်တာ မယူဘူး
-    lastLoadMoreAt = now;
-    visibleCount[category] = (visibleCount[category] || PAGE_SIZE) + PAGE_SIZE;
-    renderProducts(); renderCartBar();
-  });
+  document.querySelectorAll('[data-pop-jump]').forEach(b =>
+    b.addEventListener('click', () => {
+      const card = document.querySelector('[data-pcard="' + b.dataset.popJump + '"]');
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('flash');
+      void card.offsetWidth;
+      card.classList.add('flash');
+    }));
   document.querySelectorAll('[data-pcard]').forEach(bindCard);
   $('#trackBtn').addEventListener('click', doTrack);
 }
@@ -444,33 +460,34 @@ function priceHTML(p) {
   const d = p.discount_percent || 0;
   if (!(d > 0)) return '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>';
   const now = effPrice(p);
-  return '<div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
+  return '<div><div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
     '<span class="p-price-old">' + fmt(p.price) + '</span>' +
     '<span class="disc-pill">-' + d + '%</span></div>' +
-    '<div class="save-box">🎉 ' + fmt(p.price - now) + ' ကျပ် သက်သာတယ်</div>';
+    '<div class="save-box">🎉 ' + fmt(p.price - now) + ' ကျပ် သက်သာတယ်</div></div>';
 }
 
-function productCardHTML(p, popular) {
+function productCardHTML(p) {
   const soldOut = p.in_stock === false;
   const qty = soldOut ? 0 : (cart[p.id] || 0);
   const det = (p.details || '').trim();
-  return '<div class="pcard' + (soldOut ? ' sold-out' : '') + (popular ? ' popular' : '') + '" data-pcard="' + p.id + '">' +
+  const packLine = (p.pack ? esc(p.pack) : '') +
+    (det ? (p.pack ? ' · ' : '') +
+      '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' : '');
+  return '<div class="pcard' + (soldOut ? ' sold-out' : '') + (qty > 0 ? ' in-cart' : '') + '" data-pcard="' + p.id + '">' +
     productPhotoHTML(p) +
     (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
       '<div class="p-name">' + esc(p.name) + '</div>' +
-      (p.pack ? '<div class="p-pack">' + esc(p.pack) + '</div>' : '') +
-      (det
-        ? '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' +
-          (detailsOpen[p.id] ? '<div class="p-details">' + esc(det) + '</div>' : '')
-        : '') +
-      priceHTML(p) +
-      '<div class="stepper">' +
-        '<button data-dec="' + p.id + '"' + (qty === 0 || soldOut ? ' disabled' : '') + '>−</button>' +
-        '<span class="qty">' + qty + '</span>' +
-        '<button data-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
+      (packLine ? '<div class="p-pack">' + packLine + '</div>' : '') +
+      (det && detailsOpen[p.id] ? '<div class="p-details">' + esc(det) + '</div>' : '') +
+      '<div class="p-price-row-main">' + priceHTML(p) +
+        '<div class="stepper">' +
+          '<button data-dec="' + p.id + '"' + (qty === 0 || soldOut ? ' disabled' : '') + '>−</button>' +
+          '<span class="qty">' + qty + '</span>' +
+          '<button data-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
+        '</div>' +
       '</div>' +
-      '<div class="p-line-total"' + (qty === 0 ? ' style="visibility:hidden"' : '') + '><span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်</div>' +
+      '<div class="p-line-total"' + (qty === 0 ? ' style="display:none"' : '') + '><span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်</div>' +
     '</div></div>';
 }
 
@@ -494,9 +511,10 @@ function updateCardQty(card, id) {
   if (qtyEl) qtyEl.textContent = qty;
   const dec = card.querySelector('[data-dec]');
   if (dec) dec.disabled = qty === 0;
+  card.classList.toggle('in-cart', qty > 0);
   const lt = card.querySelector('.p-line-total');
   if (lt) {
-    lt.style.visibility = qty === 0 ? 'hidden' : 'visible';
+    lt.style.display = qty === 0 ? 'none' : '';
     if (p) lt.innerHTML = '<span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်';
   }
 }

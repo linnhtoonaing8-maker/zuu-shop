@@ -27,7 +27,7 @@ body {
   color: var(--ink);
   font-size: 15px;
   line-height: 1.55;
-  padding-bottom: 92px; /* sticky cart bar အတွက် */
+  padding-bottom: 84px; /* sticky cart bar အတွက် */
 }
 body.admin-mode { padding-bottom: 24px; }
 /* အလှကုန် tab — နောက်ခံ အဖြူပဲ၊ ခလုတ်/ဈေး/ခေါင်းစဉ် ပန်းရောင် (Htoo 2026-12-27) */
@@ -50,49 +50,56 @@ a { color: var(--green); }
 }
 .header-inner {
   max-width: 1060px; margin: 0 auto;
-  display: flex; align-items: center; gap: 10px;
-  padding: 12px 14px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
   transition: padding .2s ease;
 }
 .logo-btn {
   background: none; border: none; padding: 0; flex: none;
-  width: 46px; height: 46px; border-radius: 50%; overflow: hidden;
+  width: 34px; height: 34px; border-radius: 50%; overflow: hidden;
   border: 2px solid var(--green-light);
   transition: width .2s ease, height .2s ease;
 }
 .logo-btn img { width: 100%; height: 100%; object-fit: cover; }
 .shop-name { flex: 1; min-width: 0; }
 .shop-name h1 {
-  font-size: 18px; line-height: 1.25; color: var(--green);
+  font-size: 16px; line-height: 1.25; color: var(--green);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.shop-name p { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.shop-name p { display: none; }
+.track-header-btn {
+  flex: none; background: #fff; border: 1.5px solid var(--green); color: var(--green);
+  border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
 .account-btn {
   flex: none; display: flex; align-items: center; gap: 6px;
   background: #fff; border: 1.5px solid var(--green); color: var(--green);
-  border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700;
+  border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 700;
 }
 .account-btn .ic { font-size: 15px; }
+.account-btn #accountBtnText { display: none; }
 /* shrink — ဆွဲတင်ရင် header ကျဉ်းသွား */
-.sticky-top.shrunk .header-inner { padding: 6px 14px; }
-.sticky-top.shrunk .logo-btn { width: 28px; height: 28px; }
-.sticky-top.shrunk .shop-name h1 { font-size: 16px; }
+.sticky-top.shrunk .header-inner { padding: 5px 14px; }
+.sticky-top.shrunk .logo-btn { width: 26px; height: 26px; }
+.sticky-top.shrunk .shop-name h1 { font-size: 15px; }
 .sticky-top.shrunk .shop-name p { display: none; }
 .sticky-top.shrunk .account-btn { padding: 5px 10px; font-size: 12px; }
 
 /* ---------- 3-step pill bar ---------- */
 .steps-bar { background: #fff; border-bottom: 1px solid var(--line); }
 .steps-inner {
-  max-width: 1060px; margin: 0 auto; padding: 8px 14px;
-  display: flex; gap: 6px;
+  max-width: 1060px; margin: 0 auto; padding: 6px 14px;
+  display: flex; gap: 6px; align-items: center;
 }
 .step-pill {
-  flex: 1; text-align: center; font-size: 12.5px; font-weight: 700;
-  padding: 7px 4px; border-radius: 999px;
-  background: var(--soft); color: var(--muted);
-  border: 1px solid var(--line);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center; font-size: 12px; font-weight: 700;
+  padding: 4px 2px; border-radius: 999px;
+  background: transparent; color: var(--muted);
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
+.step-arrow { color: var(--muted); font-size: 12px; }
+.step-pill.now { padding: 5px 12px; }
 .step-pill.done { background: var(--green-light); color: var(--green-dark); border-color: var(--green-light); }
 .step-pill.now { background: var(--green); color: #fff; border-color: var(--green); }
 
@@ -121,42 +128,70 @@ a { color: var(--green); }
 }
 .cat-btn.active { background: var(--green); color: #fff; }
 
-/* ---------- Product grid / cards ---------- */
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.load-more-wrap { margin: 16px 0 4px; }
-.load-more-wrap .btn { width: 100%; }
-@media (min-width: 700px) { .grid { grid-template-columns: 1fr 1fr 1fr; } }
+/* ---------- Product list / cards (အတန်းလိုက်, 2026-12-28 redesign) ---------- */
+.plist { display: flex; flex-direction: column; gap: 10px; }
 .pcard {
-  background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
-  overflow: hidden; display: flex; flex-direction: column;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  display: flex; gap: 12px; padding: 10px; align-items: center;
+  scroll-margin-top: 120px;
 }
-.p-photo { aspect-ratio: 4 / 3; background: var(--green-pale); position: relative; overflow: hidden; }
+.pcard.in-cart { border: 1.5px solid var(--green); background: var(--green-pale); }
+.pcard.flash { animation: cardFlash 1.2s ease; }
+@keyframes cardFlash {
+  0%, 60% { border-color: #f97316; box-shadow: 0 0 0 3px rgba(249,115,22,.35); }
+  100% { box-shadow: none; }
+}
+.p-photo {
+  width: 72px; height: 72px; flex: none; border-radius: 10px;
+  background: var(--green-pale); position: relative; overflow: hidden;
+}
 .p-photo img { width: 100%; height: 100%; object-fit: cover; }
 .p-photo.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-.p-photo.ph .emoji { font-size: 40px; line-height: 1; }
-.p-photo.ph .ph-text { font-size: 11px; color: var(--green); font-weight: 700; }
-.p-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
-.p-name { font-size: 14px; font-weight: 800; line-height: 1.35; }
+.p-photo.ph .emoji { font-size: 28px; line-height: 1; }
+.p-photo.ph .ph-text { font-size: 10px; color: var(--green); font-weight: 700; }
+.p-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.p-name { font-size: 14px; font-weight: 800; line-height: 1.45; }
 .p-pack { font-size: 12px; color: var(--muted); }
 .p-details-btn {
-  background: none; border: none; color: var(--green); font-size: 12.5px;
-  font-weight: 700; text-align: left; padding: 2px 0;
+  background: none; border: none; color: var(--green); font-size: 12px;
+  font-weight: 700; padding: 0;
 }
 .p-details { font-size: 13px; color: var(--muted); background: var(--soft);
-  border-radius: 8px; padding: 6px 8px; }
-.p-price { font-size: 15px; font-weight: 800; color: var(--green); }
-.stepper { display: flex; align-items: center; gap: 10px; margin-top: auto; }
-.stepper button {
-  width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--green);
-  background: #fff; color: var(--green); font-size: 18px; font-weight: 800; line-height: 1;
+  border-radius: 8px; padding: 6px 8px; margin: 4px 0; }
+.p-price-row-main {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 2px;
 }
+.p-price { font-size: 16px; font-weight: 800; color: var(--green); white-space: nowrap; }
+.stepper { display: flex; align-items: center; gap: 8px; flex: none; }
+.stepper button {
+  width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--green);
+  background: #fff; color: var(--green); font-size: 17px; font-weight: 800; line-height: 1;
+}
+.stepper button[data-inc] { background: var(--green); color: #fff; }
 .stepper button:disabled { opacity: .35; }
-.stepper .qty { font-size: 16px; font-weight: 800; min-width: 20px; text-align: center; }
+.stepper .qty { font-size: 15px; font-weight: 800; min-width: 18px; text-align: center; }
 .p-line-total {
-  border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 6px;
-  text-align: right; font-size: 14px; font-weight: 800; color: var(--green);
+  text-align: right; font-size: 13px; font-weight: 800; color: var(--green);
 }
 .p-line-total span { font-weight: 400; color: var(--muted); font-size: 12px; margin-right: 4px; }
+
+/* 🔥 လူကြိုက်အများဆုံး — အတန်းသေး တစ်ကြောင်းတည်း */
+.pop-strip { display: flex; gap: 10px; }
+.pop-chip {
+  flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; text-align: left;
+  background: #fff; border: 2px solid #f97316; border-radius: 10px; padding: 8px;
+}
+.pop-chip img {
+  width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: 8px;
+}
+.pop-chip .pop-emoji {
+  width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: var(--green-pale); border-radius: 8px; font-size: 24px;
+}
+.pop-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.45; }
+.pop-name { font-size: 12px; font-weight: 700; }
+.pop-price { font-size: 12px; font-weight: 800; color: var(--green); white-space: nowrap; }
+@media (min-width: 700px) { .pop-chip { flex: 0 1 260px; } }
 
 /* ---------- Stock: ကုန်သွားတဲ့ ပစ္စည်း ---------- */
 .pcard { position: relative; }
@@ -164,16 +199,15 @@ a { color: var(--green); }
 .pcard.sold-out .p-photo { filter: grayscale(1); opacity: .6; }
 .pcard.sold-out .p-name, .pcard.sold-out .p-price { color: var(--muted); }
 .stock-badge {
-  position: absolute; top: 8px; right: 8px; z-index: 2;
-  background: var(--red); color: #fff; font-size: 12px; font-weight: 800;
-  border-radius: 999px; padding: 4px 10px;
+  position: absolute; top: 14px; left: 14px; z-index: 2;
+  background: var(--red); color: #fff; font-size: 11px; font-weight: 800;
+  border-radius: 999px; padding: 3px 8px;
 }
 /* Admin: stock ခလုတ် */
 .mini-btn.stock-btn { border-color: var(--green); color: var(--green); }
 .mini-btn.stock-btn.off { border-color: var(--red); color: var(--red); }
 
 /* 🔥 လူကြိုက်အများဆုံး — လိမ္မော်ဘောင် (အလှကုန်ဘက်မှာလည်း လိမ္မော်ပဲ) */
-.pcard.popular { border: 2px solid #f97316; }
 .mini-btn.pop-btn { border-color: #f97316; color: #ea580c; }
 .mini-btn.pop-btn.on { background: #f97316; color: #fff; }
 .ap-card.sold-out { opacity: .8; }
@@ -191,13 +225,18 @@ a { color: var(--green); }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
   background: #fff; border-top: 1px solid var(--line);
   box-shadow: 0 -4px 16px rgba(0,0,0,.08);
-  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
 }
 .cart-bar-inner { max-width: 1060px; margin: 0 auto; }
 .cart-btn {
-  width: 100%; border: none; border-radius: 12px; background: var(--green);
-  color: #fff; font-size: 16px; font-weight: 800; padding: 13px 10px;
+  width: 100%; border: none; border-radius: 16px; background: var(--green);
+  color: #fff; padding: 10px 18px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
 }
+.cart-left { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.4; }
+.cart-count { font-size: 14px; font-weight: 700; }
+.cart-amount { font-size: 17px; font-weight: 800; }
+.cart-go { font-size: 15px; font-weight: 800; white-space: nowrap; }
 .cart-btn:disabled { background: #9CA3AF; }
 
 /* ---------- Forms ---------- */

@@ -38,7 +38,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 </head>
 <body>
@@ -51,15 +51,17 @@
         </button>
         <div class="shop-name">
           <h1>Zuu Online Shop</h1>
-          <p>အသီးစုံ အချဉ်ပေါင်း • ရန်ကုန်မြို့တွင်း ပို့ပေးပါတယ်</p>
         </div>
-        <button class="account-btn" id="accountBtn"><span class="ic">👤</span><span id="accountBtnText">အကောင့်</span></button>
+        <button class="track-header-btn" id="trackHeaderBtn">🔍 Order စစ်</button>
+        <button class="account-btn" id="accountBtn" aria-label="အကောင့်"><span class="ic">👤</span><span id="accountBtnText">အကောင့်</span></button>
       </div>
     </header>
     <div class="steps-bar" id="stepsBar">
       <div class="steps-inner">
         <div class="step-pill" id="stepPill1">၁ ပစ္စည်း ရွေး</div>
+        <span class="step-arrow">→</span>
         <div class="step-pill" id="stepPill2">၂ အော်ဒါတင်</div>
+        <span class="step-arrow">→</span>
         <div class="step-pill" id="stepPill3">၃ ဘောင်ချာ</div>
       </div>
     </div>
@@ -89,6 +91,6 @@
   <div id="print-area"></div>
 
   <script defer src="supabase.js?v=11"></script>
-  <script defer src="app.js?v=30"></script>
+  <script defer src="app.js?v=31"></script>
 </body>
 </html>
