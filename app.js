@@ -160,6 +160,13 @@ function setQty(id, qty) {
   renderCartBar();
   // လူကြိုက်အများဆုံး အပိုင်းနဲ့ ပစ္စည်းအားလုံးထဲမှာ ကတ် ၂ ခု ရှိနိုင်လို့ အကုန် update
   document.querySelectorAll('[data-pcard="' + id + '"]').forEach(card => updateCardQty(card, id));
+  // ဓာတ်ပုံ popup ပွင့်နေရင် qty sync
+  const pq = document.querySelector('[data-photo-qty="' + id + '"]');
+  if (pq) {
+    pq.textContent = cart[id] || 0;
+    const pd = document.querySelector('[data-photo-dec="' + id + '"]');
+    if (pd) pd.disabled = (cart[id] || 0) === 0;
+  }
 }
 function townshipFee() {
   if (co.method === 'bus_gate') return gateFee();
@@ -447,7 +454,7 @@ function renderProducts() {
 }
 
 function productPhotoHTML(p) {
-  if (p.image_url) return '<div class="p-photo"><img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy"></div>';
+  if (p.image_url) return '<div class="p-photo has-img" data-photo="' + p.id + '" role="button" aria-label="ဓာတ်ပုံ အကြီးကြည့်မယ်"><img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy"></div>';
   return '<div class="p-photo ph"><span class="emoji">' + (p.category === 'beauty' ? '💅' : '🥭') + '</span><span class="ph-text">ဓာတ်ပုံ မကြာမီ</span></div>';
 }
 
@@ -497,6 +504,38 @@ function bindCard(card) {
     detailsOpen[id] = !detailsOpen[id];
     renderProducts(); renderCartBar();
   });
+  const photo = card.querySelector('[data-photo]');
+  if (photo) photo.addEventListener('click', () => openPhotoPopup(id));
+}
+
+/* ဓာတ်ပုံ နှိပ် → အကြီး popup (✕ / နောက်ခံနှိပ် ပိတ်) */
+function openPhotoPopup(id) {
+  const p = PRODUCTS.find(x => x.id === id);
+  if (!p || !p.image_url) return;
+  const soldOut = p.in_stock === false;
+  const qty = soldOut ? 0 : (cart[p.id] || 0);
+  const det = (p.details || '').trim();
+  openModal(
+    '<div class="photo-pop-img"><img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '">' +
+    '<button class="photo-pop-close" id="mClose" aria-label="ပိတ်မယ်">✕</button>' +
+    (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') + '</div>' +
+    '<div class="photo-pop-body">' +
+      '<div class="photo-pop-name">' + esc(p.name) + '</div>' +
+      (p.pack ? '<div class="p-pack">' + esc(p.pack) + '</div>' : '') +
+      (det ? '<div class="p-details">' + esc(det) + '</div>' : '') +
+      '<div class="p-price-row-main">' + priceHTML(p) +
+        '<div class="stepper photo-stepper">' +
+          '<button data-photo-dec="' + p.id + '"' + (qty === 0 || soldOut ? ' disabled' : '') + '>−</button>' +
+          '<span class="qty" data-photo-qty="' + p.id + '">' + qty + '</span>' +
+          '<button data-photo-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>', 'modal-center photo-modal');
+  $('#mClose').addEventListener('click', closeModal);
+  const inc = document.querySelector('[data-photo-inc="' + p.id + '"]');
+  const dec = document.querySelector('[data-photo-dec="' + p.id + '"]');
+  if (inc) inc.addEventListener('click', () => setQty(p.id, (cart[p.id] || 0) + 1));
+  if (dec) dec.addEventListener('click', () => setQty(p.id, (cart[p.id] || 0) - 1));
 }
 
 function updateCardQty(card, id) {
