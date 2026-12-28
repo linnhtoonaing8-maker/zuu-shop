@@ -1945,6 +1945,7 @@ function renderAdminProducts() {
         (p.image_url ? '<img src="' + esc(p.image_url) + '" alt="">' : '<span class="ap-ph">🥭</span>') +
         '<div class="ap-info"><div class="ap-name">' + esc(p.name) + '</div>' +
         '<div class="ap-det">' + esc(CAT_LABELS[p.category] || p.category) + (p.pack ? ' • ' + esc(p.pack) : '') + (p.details ? ' • ' + esc(p.details) : '') + '</div></div>' +
+        '<button class="mini-btn edit-btn" data-edit="' + p.id + '">✏️ ပြင်မယ်</button>' +
       '</div>' +
       '<div class="ap-bottom">' +
       ((p.discount_percent || 0) > 0
@@ -1963,6 +1964,13 @@ function renderAdminProducts() {
         '<button class="btn btn-sm disc-save" data-disc-save="' + p.id + '">သိမ်းမယ်</button></div>' +
       '<div class="disc-row"><button class="mini-btn pop-btn' + (p.is_popular === true ? ' on' : '') + '" data-pop="' + p.id + '">' +
         (p.is_popular === true ? '🔥 လူကြိုက်အများဆုံး ✓ ဖွင့်ထားတယ်' : '🔥 လူကြိုက်အများဆုံး ဖွင့်မယ်') + '</button></div>' +
+      '<div class="edit-form" data-edit-form="' + p.id + '" hidden>' +
+        '<div class="field"><label>နာမည်</label><input data-ed-name="' + p.id + '" value="' + esc(p.name) + '"></div>' +
+        '<div class="field"><label>ဈေး (ကျပ်)</label><input data-ed-price="' + p.id + '" type="number" min="0" value="' + p.price + '"></div>' +
+        '<div class="field"><label>အထုပ် / အလေးချိန်</label><input data-ed-pack="' + p.id + '" value="' + esc(p.pack || '') + '" placeholder="ဥပမာ ၁ ဗူး (400g)"></div>' +
+        '<div class="field"><label>အသေးစိတ်</label><textarea data-ed-details="' + p.id + '" rows="2" placeholder="ဥပမာ အလေးချိန် 400g · ပါဝင်ပစ္စည်းများ">' + esc(p.details || '') + '</textarea></div>' +
+        '<button class="btn btn-sm" data-ed-save="' + p.id + '">သိမ်းမယ်</button>' +
+      '</div>' +
       '</div>'
     ).join('') : '<div class="muted">ပစ္စည်း မရှိသေးပါ</div>');
 
@@ -2067,6 +2075,32 @@ function renderAdminProducts() {
         renderAdminDashboard();
         alert('မရပါ — Supabase မှာ add-popular.sql run ပြီးပြီလား စစ်ပေးပါ။ ' + (e.message || ''));
       }
+    }));
+  // ✏️ ပြင်မယ် — နှိပ်မှ form ပွင့်၊ နာမည်/ဈေး/အထုပ်/အသေးစိတ် ပြင်လို့ရ
+  body.querySelectorAll('[data-edit]').forEach(b =>
+    b.addEventListener('click', () => {
+      const form = body.querySelector('[data-edit-form="' + b.dataset.edit + '"]');
+      if (!form) return;
+      form.hidden = !form.hidden;
+      b.textContent = form.hidden ? '✏️ ပြင်မယ်' : '✕ ပိတ်မယ်';
+    }));
+  body.querySelectorAll('[data-ed-save]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const p = adminProducts.find(x => x.id === b.dataset.edSave);
+      if (!p || b.disabled) return;
+      const name = body.querySelector('[data-ed-name="' + p.id + '"]').value.trim();
+      const price = parseInt(body.querySelector('[data-ed-price="' + p.id + '"]').value, 10);
+      const pack = body.querySelector('[data-ed-pack="' + p.id + '"]').value.trim();
+      const details = body.querySelector('[data-ed-details="' + p.id + '"]').value.trim();
+      if (!name || !price || price <= 0) { alert('နာမည် + ဈေး မှန်အောင် ဖြည့်ပေးပါ'); return; }
+      b.disabled = true; b.textContent = 'သိမ်းနေပါတယ်…';
+      try {
+        await updateProduct(p.id, { name, price, pack, details });
+        Object.assign(p, { name, price, pack, details });
+        PRODUCTS = adminProducts.filter(x => x.active);
+        renderAdminDashboard();
+        toast('ပြင်ပြီးပါပြီ ✅');
+      } catch (e) { b.disabled = false; b.textContent = 'သိမ်းမယ်'; alert('မရပါ — ' + (e.message || '')); }
     }));
   // လျော့ဈေး % — ရိုက်နေတုန်း ရောင်းဈေး preview ပြမယ်၊ သိမ်းမှ ပြောင်းမယ်
   body.querySelectorAll('[data-disc-in]').forEach(inp =>
