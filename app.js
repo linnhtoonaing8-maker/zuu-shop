@@ -346,15 +346,18 @@ function navTo(n, back) {
   if (page) page.classList.add(back ? 'page-enter-back' : 'page-enter');
 }
 
-/* Header က Order စစ် — ပစ္စည်းမျက်နှာအောက်က စစ်တဲ့နေရာကို ဆင်းသွားမယ် */
+/* Header က Order စစ် — အလယ် popup (modal) ပေါ်မယ်၊ နေရာမရွေ့ဘူး */
 function openTrack() {
-  if (route !== 'customer' || step !== 1) { route = 'customer'; step = 1; render(); }
-  const card = $('#trackCard');
-  if (card) {
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const inp = $('#trackNo');
-    if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 450);
-  }
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>🔍 အော်ဒါ အခြေအနေ စစ်ရန်</h3>' +
+    '<div class="muted" style="margin-bottom:10px">Order နံပါတ် + ဖုန်းနံပါတ် နဲ့ စစ်လို့ရပါတယ်</div>' +
+    '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-123456" autocomplete="off"></div>' +
+    '<div class="field"><label>ဖုန်းနံပါတ်</label><input id="trackPhone" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="off"></div>' +
+    '<button class="btn" id="trackBtn">စစ်မယ်</button>' +
+    '<div id="trackOut"></div>', 'modal-center');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#trackBtn').addEventListener('click', doTrack);
+  const inp = $('#trackNo');
+  if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 100);
 }
 
 function renderCartBar() {
@@ -427,13 +430,6 @@ function renderProducts() {
       ).join('') +
     '</div>' +
     catBody +
-    '<div class="card mt" id="trackCard"><div class="section-title">🔍 အော်ဒါ အခြေအနေ စစ်ရန်</div>' +
-      '<div class="muted" style="margin-bottom:10px">Order နံပါတ် + ဖုန်းနံပါတ် နဲ့ စစ်လို့ရပါတယ်</div>' +
-      '<div class="field"><label>Order နံပါတ်</label><input id="trackNo" placeholder="ဥပမာ ZUU-123456" autocomplete="off"></div>' +
-      '<div class="field"><label>ဖုန်းနံပါတ်</label><input id="trackPhone" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="off"></div>' +
-      '<button class="btn" id="trackBtn">အခြေအနေ စစ်မယ်</button>' +
-      '<div id="trackOut"></div>' +
-    '</div>' +
     '</div>';
 
   document.querySelectorAll('.cat-btn').forEach(b =>
@@ -448,7 +444,6 @@ function renderProducts() {
       card.classList.add('flash');
     }));
   document.querySelectorAll('[data-pcard]').forEach(bindCard);
-  $('#trackBtn').addEventListener('click', doTrack);
 }
 
 function productPhotoHTML(p) {
@@ -1293,8 +1288,8 @@ async function printVoucherSmart(o, items) {
 /* ============================================================
    MODALS — စည်းကမ်း / အကောင့်
    ============================================================ */
-function openModal(html) {
-  $('#modalRoot').innerHTML = '<div class="modal-overlay" id="modalOverlay"><div class="modal-sheet">' + html + '</div></div>';
+function openModal(html, overlayClass) {
+  $('#modalRoot').innerHTML = '<div class="modal-overlay' + (overlayClass ? ' ' + overlayClass : '') + '" id="modalOverlay"><div class="modal-sheet">' + html + '</div></div>';
   $('#modalOverlay').addEventListener('click', e => { if (e.target.id === 'modalOverlay') closeModal(); });
 }
 function closeModal() { $('#modalRoot').innerHTML = ''; }
