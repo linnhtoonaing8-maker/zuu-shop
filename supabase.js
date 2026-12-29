@@ -93,11 +93,19 @@ async function receiptSignedUrl(path) {
 /* ---------------- အော်ဒါ တင် (guest checkout) ---------------- */
 async function createOrder(order, items, receiptFile) {
   let orderNo = await genOrderNo();
+  // ပြေစာပုံ အရင် တင် (storage policy SQL run ပြီးမှ ရမယ်)။
+  // မရရင် order ကို မပိတ်ဘဲ ဆက်တင်ပြီး receiptFailed ပြန်ပြောမယ် —
+  // customer ကို success မျက်နှာမှာ Telegram ပို့ဖို့ အသိပေးတယ်။
+  let receiptPath = null, receiptFailed = false;
+  if (receiptFile) {
+    try { receiptPath = await uploadReceipt(receiptFile, orderNo); }
+    catch (e) { console.warn('receipt upload failed', e); receiptFailed = true; }
+  }
   // ဈေးနှုန်း/ပို့ခ/စရံကို server က database အစစ်ဈေးနဲ့ ပြန်တွက်တယ် —
   // ဒီဘက်က ပို့တဲ့ စုစုပေါင်းတွေကို server က မယုံဘူး (Audit Fix #2)။
   // နံပါတ် ထပ်မိရင် (23505) နံပါတ်အသစ်နဲ့ သူ့ဘာသာ ပြန်ကြိုးစားမယ် (၅ ခါ ထိ)။
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data, error } = await sb.rpc('create_order', {
+    const params = {
       p_order_no: orderNo,
       p_customer_name: order.customer_name,
       p_customer_phone: normPhone(order.customer_phone),
@@ -109,13 +117,20 @@ async function createOrder(order, items, receiptFile) {
       p_sender_name: order.sender_name || null,
       p_txn_last6: order.txn_last6 || null,
       p_bus_gate: order.bus_gate || '',
-      p_items: (items || []).map(it => ({ product_id: it.product_id, qty: it.qty }))
-    });
+      p_items: (items || []).map(it => ({ product_id: it.product_id, qty: it.qty })),
+      p_receipt_url: receiptPath
+    };
+    let { data, error } = await sb.rpc('create_order', params);
+    // SQL အသစ် မ� run ရသေးရင် p_receipt_url မသိတဲ့ function အဟောင်း —
+    // အဲဒီ param ဖြုတ်ပြီး ပြန်ကြိုးစား (order မပျက်အောင်)
+    if (error && (error.code === 'PGRST202' || /p_receipt_url|Could not find the function/i.test(error.message || ''))) {
+      const oldParams = { ...params };
+      delete oldParams.p_receipt_url;
+      ({ data, error } = await sb.rpc('create_order', oldParams));
+      if (!error && receiptPath) receiptFailed = true; // ပုံ တင်ပြီးပေမယ့် order နဲ့ မချိတ်ရသေး
+    }
     if (!error) {
-      // SQL အသစ် run ပြီးရင် server totals (jsonb) ပြန်လာတယ်။
-      // မ� run ရသေးရင် အရင်လို order_no စာသားပဲ ပြန်လာလို့ server=null
-      // ဖြစ်ပြီး ဘောင်ချာက client တွက်တာ ဆက်သုံးမယ်။
-      return { orderNo, server: (data && typeof data === 'object') ? data : null };
+      return { orderNo, server: (data && typeof data === 'object') ? data : null, receiptFailed };
     }
     const isDup = error.code === '23505' || /duplicate key/i.test(error.message || '');
     if (isDup && attempt < 4) { orderNo = await genOrderNo(); continue; }

@@ -646,3 +646,67 @@ body.beauty-theme .cat-btn.active { color: #db2777; border-bottom-color: #db2777
 .faq-item[open] .faq-arrow { transform: rotate(180deg); }
 .faq-answer { padding: 0 14px 14px; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .faq-contact { background: var(--green-pale); border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.7; }
+
+/* ---------- Payment & Screenshot (2026-12-29) ---------- */
+.pay-head { display:flex; align-items:center; justify-content:space-between; padding:6px 2px 10px; }
+.pay-back,.pay-bag { background:none; border:none; font-size:22px; color:var(--ink); padding:4px 8px; }
+.pay-logo { font-size:24px; font-weight:800; }
+.pay-logo .green,.success-logo .green { color:var(--green); }
+.pay-steps { display:flex; align-items:flex-start; justify-content:center; gap:6px; padding:4px 10px 14px; border-bottom:1px solid var(--line); margin-bottom:14px; }
+.pay-step { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12.5px; color:var(--muted); min-width:52px; }
+.pay-step i { width:34px; height:34px; border-radius:50%; background:#E5E7EB; color:#4B5563; display:flex; align-items:center; justify-content:center; font-style:normal; font-weight:700; }
+.pay-step.now { color:var(--green); font-weight:700; }
+.pay-step.now i { background:var(--green); color:#fff; box-shadow:0 0 0 4px var(--green-light); }
+.pay-step-line { flex:1; height:2px; background:var(--line); margin-top:17px; max-width:90px; }
+.pay-title { font-size:22px; font-weight:800; margin-bottom:12px; }
+.pay-card2 { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+.pay-amt-lbl { font-size:13.5px; }
+.pay-amt { color:var(--green); font-size:34px; font-weight:800; line-height:1.25; }
+.pay-div { border-top:1px solid var(--line); margin:12px 0; }
+.pay-sub-lbl { font-size:13.5px; margin-bottom:8px; }
+.pay-method { width:100%; display:flex; align-items:center; gap:12px; text-align:left; background:#fff; border:1.5px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+.pay-method.selected { border-color:var(--green); background:var(--green-pale); }
+.pay-radio { width:22px; height:22px; flex:none; border-radius:50%; border:2px solid #D1D5DB; color:var(--green); display:flex; align-items:center; justify-content:center; font-size:13px; }
+.pay-method.selected .pay-radio { border-color:var(--green); background:var(--green); color:#fff; }
+.pay-method-txt { display:flex; flex-direction:column; }
+.pay-method-txt small { color:var(--muted); }
+.pay-card-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; font-size:14.5px; }
+.pay-verified { color:var(--green); font-size:12.5px; font-weight:700; white-space:nowrap; }
+.pay-num-row { display:flex; gap:8px; margin-bottom:8px; }
+.pay-num { flex:1; border:1.5px solid var(--line); border-radius:10px; padding:10px 14px; font-size:20px; font-weight:800; letter-spacing:.5px; }
+.pay-copy { border:1.5px solid var(--green); color:var(--green); background:#fff; border-radius:10px; padding:10px 18px; font-weight:700; }
+.pay-qr-card { text-align:center; }
+.pay-qr-card .pay-card-head { text-align:left; }
+.pay-qr { width:190px; height:190px; margin:6px auto 10px; border:1px solid var(--line); border-radius:12px; }
+.pay-qr-note { color:var(--green); font-size:13px; margin-top:2px; }
+.pay-upload { display:flex; flex-direction:column; align-items:center; gap:4px; border:1.5px dashed #D1D5DB; border-radius:12px; padding:24px 14px; cursor:pointer; text-align:center; }
+.pay-upload.done { border-color:var(--green); background:var(--green-pale); }
+.pay-upload-ic { font-size:30px; }
+.pay-receipt-thumb { width:90px; height:90px; object-fit:cover; border-radius:10px; }
+.pay-terms { margin-bottom:14px; }
+.pay-secure { text-align:center; color:var(--muted); font-size:12.5px; margin-top:10px; }
+
+/* ---------- Success confetti (2026-12-29) ---------- */
+.success-logo { font-size:26px; font-weight:800; text-align:center; }
+.success-leaf { font-size:16px; vertical-align:top; }
+.success-burst { position:relative; width:150px; height:130px; margin:14px auto 4px; }
+.success-ring { position:absolute; left:50%; top:50%; width:104px; height:104px; margin:-52px 0 0 -52px; border-radius:50%; border:7px solid #BBF7D0; background:#F0FDF4; display:flex; align-items:center; justify-content:center; animation:successPop .55s cubic-bezier(.2,1.6,.4,1) both; }
+.success-tick { color:var(--green); font-size:56px; font-weight:800; line-height:1; }
+@keyframes successPop { 0%{transform:scale(.3);opacity:0} 100%{transform:scale(1);opacity:1} }
+.confetti { position:absolute; left:50%; top:50%; width:7px; height:14px; border-radius:3px; background:var(--green); opacity:0; animation:confettiBurst .9s ease-out .15s both; }
+.confetti.c1{--tx:-62px;--ty:-48px;--r:-40deg}.confetti.c2{--tx:-30px;--ty:-64px;--r:20deg;background:#86EFAC}
+.confetti.c3{--tx:8px;--ty:-68px;--r:60deg}.confetti.c4{--tx:44px;--ty:-54px;--r:-25deg;background:#4ADE80}
+.confetti.c5{--tx:66px;--ty:-22px;--r:45deg}.confetti.c6{--tx:-70px;--ty:-8px;--r:70deg;background:#BBF7D0}
+.confetti.c7{--tx:58px;--ty:26px;--r:-60deg;background:#86EFAC}.confetti.c8{--tx:-56px;--ty:30px;--r:15deg}
+@keyframes confettiBurst { 0%{transform:translate(-50%,-50%) rotate(0);opacity:0} 25%{opacity:1} 100%{transform:translate(calc(-50% + var(--tx)),calc(-50% + var(--ty))) rotate(var(--r));opacity:0} }
+@media (prefers-reduced-motion: reduce){ .success-ring,.confetti{animation:none} .confetti{opacity:0} }
+.success-order-no { display:inline-block; border:1.5px solid var(--line); border-radius:999px; padding:8px 18px; margin:12px auto; }
+.success-card { text-align:center; }
+.success-items { text-align:left; border:1px solid var(--line); border-radius:14px; padding:14px; margin:6px 0 12px; }
+.success-items-head { font-weight:800; margin-bottom:10px; }
+.success-item { display:flex; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--line); }
+.success-item-img { width:52px; height:52px; flex:none; object-fit:cover; border-radius:10px; }
+.success-item-ph { display:flex; align-items:center; justify-content:center; background:var(--soft); font-size:22px; }
+.success-item-txt { flex:1; display:flex; flex-direction:column; min-width:0; }
+.success-item-txt small { color:var(--muted); }
+.success-note { text-align:left; background:var(--green-pale); border-radius:12px; padding:12px 14px; font-size:13.5px; }

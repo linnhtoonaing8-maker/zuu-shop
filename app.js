@@ -86,8 +86,7 @@ let detailsOpen = {};     // productId -> bool
 const co = {
   name: '', phone: '', township: '', address: '', note: '', noteOpts: [], noteOpen: false,
   method: null, terms: false, busGate: '',
-  transferType: null, transferAmount: '', senderName: '', txnLast6: '',
-  amountEdited: false
+  transferType: null, receiptFile: null, receiptPreview: ''
 };
 
 try { cart = JSON.parse(localStorage.getItem('zuu_cart') || '{}') || {}; } catch (e) { cart = {}; }
@@ -419,7 +418,7 @@ function faqHTML() {
     ['📦 နယ်ဝေး ပို့လို့ရလား',
      'ရပါတယ် — ကားဂိတ်တင် ပို့ပေးပါတယ်။ ပစ္စည်းဖိုး + ကားဂိတ်ခ ' + fmt(gateFee()) + ' ကျပ် တစ်ခါတည်း လွှဲပေးရပါတယ်။'],
     ['🧾 ငွေရှင်းနည်း ဘယ်လိုလုပ်လဲ',
-     'KPay / WavePay နံပါတ်ကို ပေးရမယ့်ပမာဏ အတိအကျ လွှဲပြီး၊ လွှဲတဲ့သူ နာမည်နဲ့ ငွေလွှဲ ID နောက်ဆုံး ၆ လုံး ဖြည့်ပေးပါ။ ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ်။']
+     'KPay / WavePay နံပါတ်ကို ပေးရမယ့်ပမာဏ အတိအကျ လွှဲပြီး၊ ငွေလွှဲပြေစာပုံ (screenshot) တင်ပေးပါ။ ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ်။']
   ];
   return '<div class="faq-wrap"><div class="section-title">❓ အမေးများဆုံး မေးခွန်းများ</div>' +
     items.map(it => '<details class="faq-item"><summary>' + it[0] + '<span class="faq-arrow">▾</span></summary>' +
@@ -711,13 +710,13 @@ function renderCheckout() {
   app().innerHTML =
     '<div class="page">' +
     '<button class="btn btn-ghost btn-sm mb" id="backBtn">← Cart ပြန်ကြည့်</button>' +
-    '<div class="co-steps">' +
+    '<div class="co-steps" id="coSteps">' +
       ['၁ Customer', '၂ ငွေပေး', '၃ အတည်ပြု'].map((lb, i) =>
         '<span class="co-step' + (coStep === i + 1 ? ' now' : coStep > i + 1 ? ' done' : '') + '">' +
         (coStep > i + 1 ? '✓ ' : '') + lb + '</span>').join('<span class="co-step-line"></span>') +
     '</div>' +
 
-    '<div class="card"><div class="section-title">🧾 အော်ဒါ အကျဉ်းချုပ်</div>' +
+    '<div class="card" id="coSummary"><div class="section-title">🧾 အော်ဒါ အကျဉ်းချုပ်</div>' +
       entries.map(e => '<div class="sum-item"><span>' + esc(e.p.name) + ' × ' + e.qty + '</span><span>' + fmt(effPrice(e.p) * e.qty) + ' ကျပ်</span></div>').join('') +
       '<div class="sum-row"><span>ပစ္စည်းဖိုး</span><span>' + fmt(t.pt) + ' ကျပ်</span></div>' +
       '<div class="sum-row"><span>ပို့ခ <span class="muted small" id="feeNote"></span></span><span id="feeVal">' + fmt(t.fee) + ' ကျပ်</span></div>' +
@@ -749,22 +748,12 @@ function renderCheckout() {
       '<button class="btn" id="coNext2">နောက်သို့ →</button></div>' +
     '</div>' +
 
-    '<div class="card checkout-section" id="secTransfer"><div class="section-title"><span class="sec-badge" id="badgeTransfer">၃</span> ✅ လွှဲပြီးကြောင်း အတည်ပြုပါ</div>' +
-      '<div class="field"><div class="tt-heading">👇 ငွေလွှဲမည့် အမျိုးအစား ရွေးရန် 👇</div>' +
-        '<div class="tt-btns">' +
-          '<button type="button" class="tt-btn' + (co.transferType === 'KPay' ? ' selected' : '') + '" data-tt="KPay"><span class="tt-name kpay">KPay</span><span class="tt-sub">KBZ Pay</span><span class="tt-state">' + (co.transferType === 'KPay' ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ') + '</span></button>' +
-          '<button type="button" class="tt-btn' + (co.transferType === 'WavePay' ? ' selected' : '') + '" data-tt="WavePay"><span class="tt-name wave">WavePay</span><span class="tt-sub">Wave Money</span><span class="tt-state">' + (co.transferType === 'WavePay' ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ') + '</span></button>' +
-        '</div></div>' +
-      '<div class="field" id="fAmount"><label>လွှဲလိုက်တဲ့ ငွေပမာဏ (ကျပ်) *</label><input id="inAmount" type="number" min="1" inputmode="numeric" value="' + esc(co.transferAmount) + '" placeholder="5000"><div class="field-error">ငွေပမာဏ ဖြည့်ပေးပါ</div></div>' +
-      '<div class="field" id="fSender"><label>လွှဲတဲ့သူ နာမည် *</label><input id="inSender" value="' + esc(co.senderName) + '" placeholder="ဥပမာ Aung Aung" autocomplete="name"><div class="field-error">လွှဲတဲ့သူ နာမည် ဖြည့်ပေးပါ</div></div>' +
-      '<div class="field" id="fTxn"><label>ငွေလွှဲ ID နောက်ဆုံး ၆ လုံး *</label><input id="inTxn" inputmode="numeric" maxlength="6" value="' + esc(co.txnLast6) + '" placeholder="ဥပမာ 482917"><div class="field-error">ID နောက်ဆုံး ၆ လုံး (ဂဏန်းပဲ) ဖြည့်ပေးပါ</div><div class="hint">KPay / WavePay app မှာ ငွေလွှဲ မှတ်တမ်း (Transaction ID) ရဲ့ နောက်ဆုံး ၆ လုံး</div></div>' +
-    '</div>' +
-
-    '<div class="card" id="secTerms">' +
+    '<div id="secTransfer"></div>' +
+    '<div class="pay-terms" id="secTerms">' +
       '<label class="check-line"><input type="checkbox" id="termsChk"' + (co.terms ? ' checked' : '') + '> <span>စည်းကမ်းသတ်မှတ်ချက်များကို ဖတ်ပြီး သဘောတူပါတယ် — <a href="#" id="termsReadLink">ဖတ်ရန်</a></span></label>' +
-      '<button class="btn btn-ghost mb" id="coBack3">← နောက်သို့</button>' +
       '<button class="btn" id="placeBtn" disabled>🛍️ Order တင်မယ်</button>' +
       '<div class="muted small center" style="margin-top:8px" id="placeHint">ငွေရှင်းနည်း ရွေး + ပြေစာတင် + စည်းကမ်း သဘောတူမှ Order တင်လို့ရပါတယ်</div>' +
+      '<div class="pay-secure">🔒 Your order information is secure and encrypted.</div>' +
     '</div>' +
     '</div>';
 
@@ -779,9 +768,9 @@ function renderCheckout() {
   $('#coNext2').addEventListener('click', () => {
     if (!co.method) { toast('ငွေရှင်းနည်း ရွေးပေးပါ'); return; }
     if (co.method === 'bus_gate' && !co.busGate.trim()) { validateCheckout(); toast('ရောက်မယ့် မြို့ / ကားဂိတ် ဖြည့်ပေးပါ'); return; }
+    if (!co.transferType) co.transferType = 'KPay';
     coStep = 3; renderCheckout(); window.scrollTo(0, 0);
   });
-  $('#coBack3').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
   $('#inName').addEventListener('input', e => { co.name = e.target.value; validateCheckout(); });
   $('#inPhone').addEventListener('input', e => { co.phone = e.target.value; validateCheckout(); });
   $('#inAddr').addEventListener('input', e => { co.address = e.target.value; validateCheckout(); });
@@ -818,28 +807,9 @@ function renderCheckout() {
       $('#fGate').classList.toggle('hidden', !isGate);
       renderPayDetail();
       refreshTotals();
-      co.amountEdited = false; // နည်းပြောင်းရင် ပမာဏကို payNow အသစ်နဲ့ ပြန်ဖြည့်
       syncTransferAmount();
       validateCheckout();
     }));
-  document.querySelectorAll('.tt-btn').forEach(b =>
-    b.addEventListener('click', () => {
-      co.transferType = b.dataset.tt;
-      document.querySelectorAll('.tt-btn').forEach(x => {
-        const sel = x.dataset.tt === co.transferType;
-        x.classList.toggle('selected', sel);
-        const st = x.querySelector('.tt-state');
-        if (st) st.textContent = sel ? '✓ ရွေးထားတယ်' : 'နှိပ်ပြီး ရွေးပါ';
-      });
-      validateCheckout();
-    }));
-  $('#inAmount').addEventListener('input', e => { co.transferAmount = e.target.value; co.amountEdited = true; validateCheckout(); });
-  $('#inSender').addEventListener('input', e => { co.senderName = e.target.value; validateCheckout(); });
-  $('#inTxn').addEventListener('input', e => {
-    co.txnLast6 = e.target.value.replace(/\D/g, '').slice(0, 6);
-    e.target.value = co.txnLast6;
-    validateCheckout();
-  });
   $('#termsChk').addEventListener('change', e => { co.terms = e.target.checked; validateCheckout(); });
   $('#termsReadLink').addEventListener('click', e => { e.preventDefault(); openTermsModal(); });
   $('#placeBtn').addEventListener('click', placeOrder);
@@ -851,6 +821,10 @@ function renderCheckout() {
     syncTransferAmount();
   }
   // အဆင့်ခွဲ: လက်ရှိအဆင့်ပဲ ပြ (အကျဉ်းချုပ် အပေါ်မှာ အမြဲ)
+  renderPaymentStep();
+  $('#coSummary').classList.toggle('hidden', coStep === 3);
+  $('#coSteps').classList.toggle('hidden', coStep === 3);
+  $('#backBtn').classList.toggle('hidden', coStep === 3);
   $('#secInfo').classList.toggle('hidden', coStep !== 1);
   $('#secPay').classList.toggle('hidden', coStep !== 2);
   $('#secTransfer').classList.toggle('hidden', coStep !== 3);
@@ -859,6 +833,89 @@ function renderCheckout() {
   if (t0 && t0.note) $('#townNote').textContent = '🕐 ' + t0.note;
   validateCheckout();
   refreshCheckoutSettings();
+}
+
+
+/* ---------- Payment & Screenshot (အဆင့် ၃) — Htoo ပုံအတိုင်း ---------- */
+function renderPaymentStep() {
+  const box = $('#secTransfer');
+  if (!box) return;
+  const t = totals();
+  const isK = co.transferType !== 'WavePay';
+  const num = isK ? kpayNumber() : waveNumber();
+  const methodRow = (id, name, sub) =>
+    '<button type="button" class="pay-method' + (co.transferType === id ? ' selected' : '') + '" data-pm="' + id + '">' +
+      '<span class="pay-radio">' + (co.transferType === id ? '●' : '') + '</span>' +
+      '<span class="pay-method-txt"><b>' + name + '</b><small>' + sub + '</small></span></button>';
+  box.innerHTML =
+    '<div class="pay-head">' +
+      '<button type="button" class="pay-back" id="payBack" aria-label="နောက်သို့">←</button>' +
+      '<div class="pay-logo"><span class="green">Zuu</span> Shop</div>' +
+      '<button type="button" class="pay-bag" id="payBag" aria-label="Cart">🛍️</button>' +
+    '</div>' +
+    '<div class="pay-steps">' +
+      '<span class="pay-step"><i>1</i>Cart</span><span class="pay-step-line"></span>' +
+      '<span class="pay-step"><i>2</i>Shipping</span><span class="pay-step-line"></span>' +
+      '<span class="pay-step now"><i>3</i>Payment</span>' +
+    '</div>' +
+    '<h2 class="pay-title">Payment &amp; Screenshot</h2>' +
+    '<div class="pay-card2">' +
+      '<div class="pay-amt-lbl">ပေးချေရမည့်ပမာဏ</div>' +
+      '<div class="pay-amt" id="payNowAmt">MMK ' + fmt(t.payNow) + '</div>' +
+      '<div class="pay-div"></div>' +
+      '<div class="pay-sub-lbl">Select Payment Method</div>' +
+      methodRow('KPay', 'KPay', 'KBZ Pay') +
+      methodRow('WavePay', 'WavePay', 'Wave Money') +
+    '</div>' +
+    '<div class="pay-card2">' +
+      '<div class="pay-card-head"><b>' + (isK ? 'KPay' : 'WavePay') + ' Account Number</b>' +
+      '<span class="pay-verified">🛡️ Secure &amp; Verified</span></div>' +
+      '<div class="pay-num-row"><span class="pay-num">' + esc(num) + '</span>' +
+      '<button type="button" class="pay-copy" id="payCopy">📋 Copy</button></div>' +
+      '<div class="muted small">Please transfer the exact amount to this account.</div>' +
+    '</div>' +
+    '<div class="pay-card2 pay-qr-card">' +
+      '<div class="pay-card-head"><b>Scan QR Code to Pay</b>' +
+      '<span class="pay-verified">▦ Verified QR</span></div>' +
+      '<img class="pay-qr" src="photos/' + (isK ? 'kpay-qr.png' : 'wavepay-qr.png') + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
+      '<div>Scan with ' + (isK ? 'KPay' : 'WavePay') + '</div>' +
+      '<div class="pay-qr-note">✅ This QR is valid for this order only.</div>' +
+    '</div>' +
+    '<div class="pay-card2">' +
+      '<div class="pay-card-head"><b>Upload Screenshot</b>' +
+      '<span class="muted small">📷 For verification</span></div>' +
+      '<label class="pay-upload' + (co.receiptFile ? ' done' : '') + '" for="receiptInput">' +
+        (co.receiptFile
+          ? (co.receiptPreview ? '<img class="pay-receipt-thumb" src="' + co.receiptPreview + '" alt="ပြေစာပုံ">' : '') +
+            '<b class="green">✅ ပြေစာပုံ တင်ပြီး</b><span class="muted small">' + esc(co.receiptFile.name) + ' · ပြောင်းရန် နှိပ်ပါ</span>'
+          : '<span class="pay-upload-ic">🖼️</span><b>Tap to upload screenshot</b>' +
+            '<span class="muted small">JPG or PNG only, max 5MB</span>') +
+      '</label>' +
+      '<input type="file" id="receiptInput" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>' +
+      '<div class="muted small" style="margin-top:8px">Once uploaded, our team will verify your payment shortly.</div>' +
+    '</div>';
+  $('#payBack').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
+  $('#payBag').addEventListener('click', () => navTo(2, true));
+  box.querySelectorAll('[data-pm]').forEach(b =>
+    b.addEventListener('click', () => {
+      co.transferType = b.dataset.pm;
+      renderPaymentStep();
+      validateCheckout();
+    }));
+  $('#payCopy').addEventListener('click', () => copyText(num, 'နံပါတ် ကူးယူပြီးပါပြီ'));
+  $('#receiptInput').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (!/image\/(jpeg|png)/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) {
+      toast('JPG / PNG ပုံပဲ တင်ပေးပါ'); return;
+    }
+    if (f.size > 5 * 1024 * 1024) { toast('ပုံက 5MB ထက် ကြီးနေပါတယ်'); return; }
+    co.receiptFile = f;
+    if (co.receiptPreview) URL.revokeObjectURL(co.receiptPreview);
+    co.receiptPreview = URL.createObjectURL(f);
+    renderPaymentStep();
+    validateCheckout();
+  });
 }
 
 /* Checkout ရောက်ရင် settings (KPay/Wave နံပါတ်၊ စရံ၊ ကားဂိတ်ခ) အသစ်
@@ -920,13 +977,9 @@ function validPhone(p) { return /^09\d{7,9}$/.test(normPhone(p)); }
 /* လွှဲလိုက်တဲ့ ပမာဏ ကို ပေးရမယ့်ငွေ (payNow) နဲ့ အလိုအလျောက် ဖြည့် —
    ဝယ်သူက ကိုယ်တိုင် ပြင်ရေးထားရင် မထိဘူး။ */
 function syncTransferAmount() {
-  if (co.amountEdited) return;
-  const t = totals();
-  if (co.method && t.payNow > 0) {
-    co.transferAmount = String(t.payNow);
-    const amt = $('#inAmount');
-    if (amt) amt.value = co.transferAmount;
-  }
+  // ပမာဏက payNow အတိုင်း အလိုအလျောက် — Payment မျက်နှာက MMK ပမာဏ update
+  const el = $('#payNowAmt');
+  if (el) el.textContent = 'MMK ' + fmt(totals().payNow);
 }
 
 function setSectionState(secId, badgeId, num, done, active, locked) {
@@ -937,9 +990,6 @@ function setSectionState(secId, badgeId, num, done, active, locked) {
   sec.classList.toggle('sec-done', !!done);
   sec.classList.toggle('sec-active', !!active && !done);
   sec.classList.toggle('sec-locked', !!locked);
-  if (secId === 'secTransfer') {
-    sec.querySelectorAll('input, button').forEach(el => { el.disabled = !!locked; });
-  }
 }
 
 function validateCheckout() {
@@ -955,26 +1005,15 @@ function validateCheckout() {
   const addrField = $('#inAddr').closest('.field');
   addrField.classList.toggle('invalid', !okAddr);
   const okMethod = !!co.method;
-  const amt = parseInt(co.transferAmount, 10);
   const payNow = totals().payNow;
-  // လွှဲငွေက ပေးရမယ့်ငွေ (payNow) နဲ့ အတိအကျ ကိုက်ရမယ် (Audit H1)
-  const okAmount = okMethod && Number.isFinite(amt) && amt === payNow;
-  const okSender = co.senderName.trim().length > 0;
-  const okTxn = /^\d{6}$/.test(co.txnLast6);
-  const okTransfer = !!(co.transferType && okAmount && okSender && okTxn);
-  $('#fAmount').classList.toggle('invalid', !okAmount);
-  const amtErr = $('#fAmount .field-error');
-  if (amtErr) amtErr.textContent = okMethod
-    ? 'လွှဲရမယ့်ငွေ ' + fmt(payNow) + ' ကျပ် အတိအကျ ဖြည့်ပေးပါ'
-    : 'ငွေပမာဏ ဖြည့်ပေးပါ';
-  $('#fSender').classList.toggle('invalid', !okSender);
-  $('#fTxn').classList.toggle('invalid', !okTxn);
+  // လွှဲငွေပမာဏက payNow အတိုင်း အလိုအလျောက် ပို့တယ် (Audit H1 exact amount server စစ်)
+  // customer ဖြည့်ရတာက ပြေစာပုံ (screenshot) ပဲ
+  const okTransfer = !!(co.transferType && co.receiptFile);
   const infoDone = okName && okPhone && okTown && okAddr;
   const payDone = okMethod;
   const transferDone = okTransfer;
   setSectionState('secInfo', 'badgeInfo', '၁', infoDone, !infoDone, false);
   setSectionState('secPay', 'badgePay', '၂', payDone, infoDone && !payDone, false);
-  setSectionState('secTransfer', 'badgeTransfer', '၃', transferDone, infoDone && payDone && !transferDone, !payDone);
   const ok = infoDone && payDone && transferDone && co.terms;
   const btn = $('#placeBtn');
   if (btn) btn.disabled = !ok;
@@ -982,8 +1021,7 @@ function validateCheckout() {
   if (hint) {
     hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
       (!okMethod ? 'ငွေရှင်းနည်း ရွေးပေးပါ' :
-      !okAmount ? 'လွှဲလိုက်တဲ့ ပမာဏက ' + fmt(payNow) + ' ကျပ် အတိအကျ ဖြစ်ရပါမယ်' :
-      !transferDone ? 'လွှဲပြီးကြောင်း အချက်အလက် (အမျိုးအစား / ပမာဏ / နာမည် / ID ၆ လုံး) ဖြည့်ပေးပါ' :
+      !co.receiptFile ? 'ငွေလွှဲပြေစာပုံ (screenshot) တင်ပေးပါ' :
       !co.terms ? 'စည်းကမ်း သဘောတူဖို့ အမှန်ခြစ်ပေးပါ' :
       'အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
   }
@@ -1009,20 +1047,20 @@ async function placeOrder() {
       total: t.total,
       paid_amount: t.payNow,
       remaining: t.remaining,
-      receipt_via: 'transfer',
+      receipt_via: 'upload',
       transfer_type: co.transferType,
-      transfer_amount: parseInt(co.transferAmount, 10),
-      sender_name: co.senderName.trim(),
-      txn_last6: co.txnLast6,
+      transfer_amount: t.payNow,
+      sender_name: null,
+      txn_last6: null,
       bus_gate: co.method === 'bus_gate' ? co.busGate.trim() : ''
     };
     const items = entries.map(e => ({
       product_id: e.p.id, product_name: e.p.name,
       category: e.p.category, price: effPrice(e.p), qty: e.qty
     }));
-    const res = await createOrder(order, items, null);
+    const res = await createOrder(order, items, co.receiptFile);
     const orderNo = res.orderNo;
-    lastOrder = { ...order, note: co.note.trim(), order_no: orderNo, status: 'pending', created_at: new Date().toISOString() };
+    lastOrder = { ...order, note: co.note.trim(), order_no: orderNo, status: 'pending', created_at: new Date().toISOString(), receiptFailed: !!res.receiptFailed };
     lastOrderItems = items.map(it => ({ ...it }));
     // Server က ပြန်ပေးတဲ့ အစစ်ဈေးတွေရှိရင် ဘောင်ချာမှာ အဲဒါပဲ သုံး (Audit H2)
     if (res.server) {
@@ -1038,7 +1076,7 @@ async function placeOrder() {
       }
     }
     cart = {}; saveCart();
-    co.transferType = null; co.transferAmount = ''; co.senderName = ''; co.txnLast6 = ''; co.amountEdited = false; co.method = null; co.terms = false;
+    co.transferType = null; co.receiptFile = null; co.receiptPreview = ''; co.method = null; co.terms = false;
     co.note = ''; co.noteOpts = []; co.noteOpen = false;
     coStep = 1;
     navTo(4, false);
@@ -1092,15 +1130,34 @@ function renderVoucher() {
   app().innerHTML =
     '<div class="page">' +
     '<div class="card success-card">' +
-      '<div class="success-check">✅</div>' +
+      '<div class="success-logo"><span class="green">Zuu</span> Shop <span class="success-leaf">🍃</span></div>' +
+      '<div class="success-burst">' +
+        '<span class="confetti c1"></span><span class="confetti c2"></span><span class="confetti c3"></span>' +
+        '<span class="confetti c4"></span><span class="confetti c5"></span><span class="confetti c6"></span>' +
+        '<span class="confetti c7"></span><span class="confetti c8"></span>' +
+        '<div class="success-ring"><span class="success-tick">✓</span></div>' +
+      '</div>' +
       '<div class="success-title">Order အောင်မြင်ပါပြီ</div>' +
       '<div class="muted">အော်ဒါတင်ခြင်း အောင်မြင်ပါပြီ။ ကျေးဇူးတင်ပါတယ်ရှင့်။</div>' +
       '<div class="success-order-no">🛍️ Order Number <b>' + esc(o.order_no) + '</b></div>' +
       '<div class="success-items">' +
-        lastOrderItems.map(it => '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty + '</span><span>' + fmt(it.price * it.qty) + ' Ks</span></div>').join('') +
-        '<div class="v-row"><span>ပို့ဆောင်ခ</span><span>' + fmt(t.fee) + ' Ks</span></div>' +
-        '<div class="v-row total"><span>စုစုပေါင်း</span><span class="green">' + fmt(t.total) + ' Ks</span></div>' +
+        '<div class="success-items-head">🛍️ ပစ္စည်းများ အကျဉ်းချုပ်</div>' +
+        lastOrderItems.map(it => {
+          const prod = PRODUCTS.find(x => x.name === it.product_name);
+          const img = prod && prod.image_url
+            ? '<img class="success-item-img" src="' + esc(prod.image_url) + '" alt="">'
+            : '<span class="success-item-img success-item-ph">🛍️</span>';
+          return '<div class="success-item">' + img +
+            '<span class="success-item-txt"><b>' + esc(it.product_name) + '</b>' +
+            '<small>' + it.qty + ' × ' + fmt(it.price) + ' Ks</small></span>' +
+            '<span>' + fmt(it.price * it.qty) + ' Ks</span></div>';
+        }).join('') +
+        '<div class="v-row"><span>စုစုပေါင်း</span><span>' + fmt(t.pt) + ' Ks</span></div>' +
+        '<div class="v-row"><span>ပို့ဆောင်ခ</span><span>' + (t.fee ? fmt(t.fee) + ' Ks' : 'အခမဲ့') + '</span></div>' +
+        '<div class="v-row total"><span>ပေးချေရမည့်ပမာဏ</span><span class="green">' + fmt(t.total) + ' Ks</span></div>' +
       '</div>' +
+      '<div class="success-note">🚚 အော်ဒါအား စစ်ဆေးပြီး ပို့ဆောင်ပေးပါမည်။<br>လက်ခံရရှိပါက ကျေးဇူးပြု၍ ပစ္စည်းကို စစ်ဆေးပေးပါ။</div>' +
+      (o.receiptFailed ? '<div class="alert warn mt">⚠️ ပြေစာပုံ တင်လို့ မရခဲ့ပါရှင့် — Order နံပါတ်နဲ့အတူ ပြေစာပုံကို Telegram ကနေ ပို့ပေးပါနော်</div>' : '') +
       '<button class="btn mt" id="successTrackBtn">Order စစ်မယ် ›</button>' +
       '<a class="btn btn-outline mt telegram-btn" href="https://t.me/Zuuzuushopsupport_bot" target="_blank" rel="noopener">✈️ Telegram မှာ ကြည့်မယ် ›</a>' +
     '</div>' +
@@ -1707,10 +1764,13 @@ function orderCardHTML(o) {
     '<div class="oc-line muted small">မှာယူချိန်: ' + fmtDate(o.created_at) +
       (o.printed_at ? ' • print ထုတ်ချိန်: ' + fmtDate(o.printed_at) : '') + '</div>' +
     (o.transfer_type
-      ? '<div class="oc-line"><b>ငွေလွှဲ:</b> ' + esc(o.transfer_type) + ' • ' + fmt(o.transfer_amount) + ' ကျပ် • ' + esc(o.sender_name) + ' • ID …' + esc(o.txn_last6) + '</div>'
-      : (o.receipt_url
-        ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
-        : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
+      ? '<div class="oc-line"><b>ငွေလွှဲ:</b> ' + esc(o.transfer_type) + ' • ' + fmt(o.transfer_amount) + ' ကျပ်' +
+        (o.sender_name ? ' • ' + esc(o.sender_name) : '') +
+        (o.txn_last6 ? ' • ID …' + esc(o.txn_last6) : '') + '</div>'
+      : '') +
+    (o.receipt_url
+      ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
+      : (o.transfer_type ? '' : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
     '<div class="oc-actions">' +
       (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✓ အတည်ပြု + ဘောင်ချာထုတ်</button>' : '') +
       (o.status === 'pending' ? '<button class="btn btn-payfail btn-sm" data-act="payfail" data-id="' + o.id + '">❌ ငွေမဝင်ပါ — Customer ကို အသိပေးမယ်</button>' : '') +
@@ -1820,21 +1880,25 @@ async function openAdminVoucher(o, scrollReceipt) {
   $('#mPng')?.addEventListener('click', () => downloadVoucherPNG(o, items));
   const sec = $('#receiptSection');
   try {
+    let html = '';
     if (o.transfer_type) {
-      sec.innerHTML = '<h4>💳 ငွေလွှဲ အချက်အလက်</h4>' +
+      html += '<h4>💳 ငွေလွှဲ အချက်အလက်</h4>' +
         '<div class="v-row"><span>အမျိုးအစား</span><span>' + esc(o.transfer_type) + '</span></div>' +
         '<div class="v-row"><span>လွှဲတဲ့ ပမာဏ</span><span>' + fmt(o.transfer_amount) + ' ကျပ်</span></div>' +
-        '<div class="v-row"><span>လွှဲသူ</span><span>' + esc(o.sender_name) + '</span></div>' +
-        '<div class="v-row"><span>ID နောက်ဆုံး ၆ လုံး</span><span>' + esc(o.txn_last6) + '</span></div>';
-    } else if (o.receipt_url) {
+        (o.sender_name ? '<div class="v-row"><span>လွှဲသူ</span><span>' + esc(o.sender_name) + '</span></div>' : '') +
+        (o.txn_last6 ? '<div class="v-row"><span>ID နောက်ဆုံး ၆ လုံး</span><span>' + esc(o.txn_last6) + '</span></div>' : '');
+    }
+    if (o.receipt_url) {
       const url = await receiptSignedUrl(o.receipt_url);
-      sec.innerHTML = url
-        ? '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><img src="' + url + '" alt="ပြေစာပုံ">'
-        : '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="alert warn">ပြေစာပုံ ဖွင့်လို့ မရပါ</div>';
-    } else {
-      sec.innerHTML = '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">' +
+      html += url
+        ? '<h4 style="margin-top:12px">🧾 ငွေလွှဲ ပြေစာပုံ</h4><img src="' + url + '" alt="ပြေစာပုံ">'
+        : '<h4 style="margin-top:12px">🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="alert warn">ပြေစာပုံ ဖွင့်လို့ မရပါ</div>';
+    }
+    if (!html) {
+      html = '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="muted">' +
         (o.receipt_via === 'upload' ? 'ပြေစာပုံ မတင်ထားပါ' : 'ဝယ်သူက ပြေစာကို Telegram / Viber ကနေ ပို့မယ်လို့ ရွေးထားပါတယ်') + '</div>';
     }
+    sec.innerHTML = html;
   } catch (e) {
     sec.innerHTML = '<h4>🧾 ငွေလွှဲ ပြေစာပုံ</h4><div class="alert err">ပြေစာပုံ ဖွင့်လို့ မရပါ</div>';
   }
