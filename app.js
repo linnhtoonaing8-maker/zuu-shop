@@ -539,7 +539,7 @@ function renderCart() {
       '<div class="sum-row total"><span>စုစုပေါင်း</span><span>' + fmt(productTotal()) + ' ကျပ် + ပို့ခ</span></div>' +
       '<div class="muted small" style="margin-top:6px">ℹ️ ပို့ဆောင်ခ နေရာဒေသအလိုက် ကွာခြားနိုင်ပါသည်။</div>' +
     '</div>' +
-    '<button class="btn" id="cartCheckoutBtn">🔒 Checkout ဆက်လုပ်မယ်</button>' +
+    '<button class="btn" id="cartCheckoutBtn">🔒 အော်ဒါတင်ရန် ဆက်သွားမယ်</button>' +
     '</div>';
   $('#cartBackBtn').addEventListener('click', () => navTo(1, true));
   $('#cartCheckoutBtn').addEventListener('click', () => { coStep = 1; navTo(3, false); });
