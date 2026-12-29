@@ -962,14 +962,7 @@ function renderPayDetail() {
     '<div class="amount-boxes">' +
       '<div class="amount-box paynow"><div class="lbl">လွှဲရမယ့်ငွေ</div><div class="amt">' + fmt(t.payNow) + ' ကျပ်</div></div>' +
       '<div class="amount-box"><div class="lbl">ကျန်ငွေ</div><div class="amt">' + fmt(t.remaining) + ' ကျပ်</div></div>' +
-    '</div>' +
-    '<div class="pay-card"><div class="info"><div class="method">KPay</div><div class="accname">' + esc(accountName()) + '</div><div class="number">' + esc(kpayNumber()) + '</div></div>' +
-      '<button class="copy-btn" data-copy="' + esc(kpayNumber()) + '">ကူးမယ်</button></div>' +
-    '<div class="pay-card"><div class="info"><div class="method">WavePay</div><div class="accname">' + esc(accountName()) + '</div><div class="number">' + esc(waveNumber()) + '</div></div>' +
-      '<button class="copy-btn" data-copy="' + esc(waveNumber()) + '">ကူးမယ်</button></div>' +
-    '<div class="muted small">ငွေလွှဲပြီးရင် အောက်မှာ လွှဲပြီးကြောင်း အချက်အလက် ဖြည့်ပေးပါ</div>';
-  box.querySelectorAll('[data-copy]').forEach(b =>
-    b.addEventListener('click', () => copyText(b.dataset.copy, 'နံပါတ် ကူးယူပြီးပါပြီ')));
+    '</div>';
 }
 
 function validPhone(p) { return /^09\d{7,9}$/.test(normPhone(p)); }
