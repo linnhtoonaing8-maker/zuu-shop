@@ -414,8 +414,15 @@ a { color: var(--green); }
 .stat { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; }
 .stat b { display: block; font-size: 19px; color: var(--green); }
 .stat span { font-size: 12px; color: var(--muted); }
-.order-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; }
-.order-card .oc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.order-card { border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; margin-bottom: 8px; }
+.order-card .oc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+.order-card .oc-amount { font-weight: 800; font-size: 14px; color: var(--green); white-space: nowrap; }
+.order-card .oc-sub { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.order-card .oc-more { margin-top: 4px; }
+.order-card .oc-more summary { font-size: 12.5px; color: var(--green); font-weight: 700; cursor: pointer; padding: 2px 0; }
+.order-subtabs { gap: 5px; margin-bottom: 10px; }
+.order-subtabs .subtab { padding: 7px 2px; font-size: 12px; border-radius: 999px; white-space: nowrap; }
+.order-subtabs .subtab.active { background: var(--green); color: #fff; border-color: var(--green); }
 .order-card .oc-no { font-weight: 800; font-size: 15px; }
 .status-pill { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
 .st-pending { background: var(--amber-bg); color: var(--amber); }
@@ -431,8 +438,8 @@ a { color: var(--green); }
 .pay-failed-box a { color: #991b1b; font-weight: 700; }
 .order-card .oc-line { font-size: 13.5px; padding: 1.5px 0; }
 .order-card .oc-line b { font-weight: 700; }
-.order-card .oc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-.order-card .oc-actions .btn { flex: 1; min-width: 120px; }
+.order-card .oc-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+.order-card .oc-actions .btn { flex: 1; min-width: 104px; padding: 8px 6px; font-size: 12.5px; }
 .receipt-thumb { max-height: 180px; border-radius: 10px; border: 1px solid var(--line); margin-top: 6px; }
 
 /* admin product card — ၂ တန်း */

@@ -69,7 +69,7 @@ let salesPeriod = 'today';
 let prepDone = {};        // ပြင်ဆင်ရန် ✓ မှတ်ထားတာ (product_name -> bool)
 let dayCloseDate = '';    // နေ့ပိတ်စာရင်း ရက်စွဲ (YYYY-MM-DD, ရန်ကုန်ရက်) — '' ဆို ဒီနေ့
 let dayCloseDone = {};    // နေ့ပိတ် ✓ မှတ်ထားတာ (date|product_name -> bool)
-let printTab = 'new';
+let orderTab = 'new';   // Admin အော်ဒါ: 'new' အသစ် | 'confirmed' အတည်ပြု | 'payfail' ငွေမဝင်
 let adminOrders = [];
 let blockedPhones = [];      // ပိတ်ထားတဲ့ ဖုန်းနံပါတ်တွေ [{phone, created_at}]
 let blockedLoadError = false; // SQL မ� run ရသေးရင် true
@@ -1671,9 +1671,10 @@ async function refreshAdminData() {
 }
 
 function renderAdminDashboard() {
-  const pending = adminOrders.filter(o => o.status === 'pending' || o.status === 'payment_failed').length;
-  // ငွေစာရင်း — အတည်ပြုပြီးတာပဲ (pending/ငွေမဝင်/ပယ်ဖျက် မပါ)
-  const saleOrders = adminOrders.filter(o => ['confirmed', 'preparing', 'delivered'].includes(o.status));
+  const pending = adminOrders.filter(o => o.status === 'pending').length;
+  // ငွေစာရင်း — ဘောင်ချာထုတ်ပြီးသား (printed) အော်ဒါပဲ ပေါင်း (Htoo 2026-12-29)
+  // အတည်ပြုရုံနဲ့ မဝင်၊ pending/ငွေမဝင်/ပယ်ဖျက် မပါ
+  const saleOrders = adminOrders.filter(o => o.printed && ['confirmed', 'preparing', 'delivered'].includes(o.status));
   const sumField = f => saleOrders.reduce((a, o) => a + (o[f] || 0), 0);
   const sales = sumField('product_total'), received = sumField('paid_amount'), collect = sumField('remaining');
   app().innerHTML =
@@ -1685,12 +1686,12 @@ function renderAdminDashboard() {
     '</div>' +
     '<div class="sales-grid">' +
       '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ (ကျပ်)</div><div class="vl">' + fmt(sales) + '</div>' +
-        '<div class="sub">အတည်ပြုပြီး ' + saleOrders.length + ' ခု</div></div>' +
+        '<div class="sub">ဘောင်ချာထုတ်ပြီး ' + saleOrders.length + ' ခု</div></div>' +
       '<div class="sales-stat"><div class="lb">✅ စရံ ဝင်ပြီး (ကျပ်)</div><div class="vl">' + fmt(received) + '</div>' +
         '<div class="sub">customer လွှဲပြီးသား</div></div>' +
       '<div class="sales-stat"><div class="lb">🛵 Deli ကောက်ခံရမယ် (ကျပ်)</div><div class="vl red">' + fmt(collect) + '</div>' +
         '<div class="sub">ကျန်ငွေ စုစုပေါင်း</div></div>' +
-      '<div class="sales-stat"><div class="lb">⏳ စောင့်နေသည်</div><div class="vl dark">' + pending + '</div>' +
+      '<div class="sales-stat"><div class="lb">🆕 အော်ဒါအသစ်</div><div class="vl dark">' + pending + '</div>' +
         '<div class="sub">ငွေမစစ်ရသေး</div></div>' +
     '</div>' +
     '<div class="admin-tabs">' +
@@ -1725,30 +1726,41 @@ function renderAdminDashboard() {
 /* ---------- Admin: Orders ---------- */
 function renderAdminOrders() {
   const body = $('#adminTabBody');
-  const news = adminOrders.filter(o => !o.printed && o.status !== 'cancelled');
-  const printed = adminOrders.filter(o => o.printed || o.status === 'cancelled');
-  const list = printTab === 'new' ? news : printed;
+  const news = adminOrders.filter(o => o.status === 'pending');
+  const confirmed = adminOrders.filter(o => ['confirmed', 'preparing', 'delivered'].includes(o.status));
+  const payfail = adminOrders.filter(o => o.status === 'payment_failed' || o.status === 'cancelled');
+  const list = orderTab === 'confirmed' ? confirmed : orderTab === 'payfail' ? payfail : news;
+  const emptyText = orderTab === 'confirmed' ? 'အတည်ပြုပြီး အော်ဒါ မရှိသေးပါ'
+    : orderTab === 'payfail' ? 'ငွေမဝင်တဲ့ အော်ဒါ မရှိပါ' : 'အော်ဒါအသစ် မရှိသေးပါ';
   body.innerHTML =
-    '<div class="subtabs">' +
-      '<button class="subtab' + (printTab === 'new' ? ' active' : '') + '" data-pt="new">အော်ဒါအသစ်' + (news.length ? '<span class="badge">' + news.length + '</span>' : '') + '</button>' +
-      '<button class="subtab' + (printTab === 'printed' ? ' active' : '') + '" data-pt="printed">print ထုတ်ပြီး' + (printed.length ? '<span class="badge green">' + printed.length + '</span>' : '') + '</button>' +
+    '<div class="subtabs order-subtabs">' +
+      '<button class="subtab' + (orderTab === 'new' ? ' active' : '') + '" data-ot="new">🆕 အသစ် (' + news.length + ')</button>' +
+      '<button class="subtab' + (orderTab === 'confirmed' ? ' active' : '') + '" data-ot="confirmed">✅ အတည်ပြု (' + confirmed.length + ')</button>' +
+      '<button class="subtab' + (orderTab === 'payfail' ? ' active' : '') + '" data-ot="payfail">❌ ငွေမဝင် (' + payfail.length + ')</button>' +
     '</div>' +
     (list.length ? list.map(orderCardHTML).join('') :
-      '<div class="coming-soon"><div class="big">📭</div><b>အော်ဒါ မရှိသေးပါ</b></div>');
+      '<div class="coming-soon"><div class="big">📭</div><b>' + emptyText + '</b></div>');
   body.querySelectorAll('.subtab').forEach(b =>
-    b.addEventListener('click', () => { printTab = b.dataset.pt; renderAdminOrders(); }));
+    b.addEventListener('click', () => { orderTab = b.dataset.ot; renderAdminOrders(); }));
   body.querySelectorAll('[data-act]').forEach(bindOrderAction);
 }
 
 function orderCardHTML(o) {
   const items = o.order_items || [];
+  const itemQty = items.reduce((a, it) => a + (it.qty || 0), 0);
+  const blocked = blockedPhones.some(b => b.phone === normPhoneMM(o.customer_phone));
   return '<div class="order-card" data-order="' + o.id + '">' +
     '<div class="oc-head"><span class="oc-no">' + esc(o.order_no) + '</span>' +
-    '<span class="status-pill st-' + o.status + '">' + STATUS_LABELS[o.status] + (o.status === 'delivered' ? ' ✓' : '') + '</span></div>' +
-    '<div class="oc-line"><b>အမည်:</b> ' + esc(o.customer_name) + '</div>' +
+    '<span class="oc-amount">' + fmt(o.total) + ' ကျပ်</span></div>' +
+    '<div class="oc-sub">' + esc(o.customer_name) + ' • ' + esc(o.township) +
+      ' • ပစ္စည်း ' + items.length + ' မျိုး (' + itemQty + ' ခု)' +
+      (o.receipt_url ? ' 📷' : '') +
+      (o.printed ? ' • 🖨️ ထုတ်ပြီး' : '') + '</div>' +
+    '<details class="oc-more"><summary>အသေးစိတ် ကြည့်မယ်</summary>' +
+    '<div class="oc-line"><span class="status-pill st-' + o.status + '">' + STATUS_LABELS[o.status] + (o.status === 'delivered' ? ' ✓' : '') + '</span></div>' +
     '<div class="oc-line"><b>ဖုန်း:</b> ' + esc(o.customer_phone) + '</div>' +
     '<div class="oc-line"><b>လိပ်စာ:</b> ' + esc(o.township) + ' — ' + esc(o.address) + '</div>' +
-    '<div class="oc-line"><b>မှာယူသည့်အမျိုးအစား:</b> ' +
+    '<div class="oc-line"><b>ပစ္စည်း:</b> ' +
       items.map(it => esc(it.product_name) + ' × ' + it.qty +
         ' <span class="chip" style="font-size:11px;background:var(--green-light);color:var(--green-dark);border-radius:999px;padding:1px 7px">' + esc(CAT_LABELS[it.category] || it.category) + '</span>').join(', ') +
     '</div>' +
@@ -1764,9 +1776,10 @@ function orderCardHTML(o) {
     (o.receipt_url
       ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
       : (o.transfer_type ? '' : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
+    '</details>' +
     '<div class="oc-actions">' +
-      (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✓ အတည်ပြု + ဘောင်ချာထုတ်</button>' : '') +
-      (o.status === 'pending' ? '<button class="btn btn-payfail btn-sm" data-act="payfail" data-id="' + o.id + '">❌ ငွေမဝင်ပါ — Customer ကို အသိပေးမယ်</button>' : '') +
+      (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✅ အတည်ပြုမယ်</button>' : '') +
+      (o.status === 'pending' ? '<button class="btn btn-payfail btn-sm" data-act="payfail" data-id="' + o.id + '">❌ ငွေမဝင်ပါ</button>' : '') +
       (o.status === 'confirmed' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပြင်ဆင်နေသည် →</button>' : '') +
       (o.status === 'preparing' ? '<button class="btn btn-sm" data-act="advance" data-id="' + o.id + '">ပို့ပြီး ✓</button>' : '') +
       (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-outline btn-sm" data-act="voucher" data-id="' + o.id + '">ဘောင်ချာ ကြည့်မယ်</button>' : '') +
@@ -1774,9 +1787,9 @@ function orderCardHTML(o) {
         : (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ထုတ်မယ်</button>' : '')) +
       (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
       (['pending', 'payment_failed', 'cancelled'].includes(o.status)
-        ? (blockedPhones.some(b => b.phone === normPhoneMM(o.customer_phone))
+        ? (blocked
           ? '<button class="btn btn-block btn-sm" disabled>🚫 ပိတ်ထားပြီးသား</button>'
-          : '<button class="btn btn-block btn-sm" data-act="block" data-id="' + o.id + '">🚫 ဒီဖုန်းနံပါတ် ပိတ်မယ်</button>')
+          : '<button class="btn btn-block btn-sm" data-act="block" data-id="' + o.id + '">🚫 ဖုန်းပိတ်မယ်</button>')
         : '') +
     '</div></div>';
 }
@@ -1797,6 +1810,7 @@ function bindOrderAction(btn) {
         // Print မထုတ်ဘဲ modal ပိတ်ရင် order က အော်ဒါအသစ် ဘက်မှာပဲ ကျန်မယ်။
         await updateOrderStatus(id, 'confirmed');
         o.status = 'confirmed';
+        orderTab = 'confirmed';   // အတည်ပြု tab ရောက် (ငွေစာရင်းက print ထုတ်မှ ဝင်)
         openAdminVoucher(o);
         renderAdminDashboard();
       } else if (act === 'advance') {
@@ -1809,6 +1823,7 @@ function bindOrderAction(btn) {
         if (!confirm('ငွေမဝင်သေးဘူးလို့ မှတ်မလား? (' + o.order_no + ') Customer က order စစ်ရင် ငွေမရောက်သေးကြောင်း မြင်ရမယ်။')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'payment_failed');
         o.status = 'payment_failed';
+        orderTab = 'payfail';   // ငွေမဝင် tab ရောက်
         renderAdminDashboard();
         toast('ငွေမဝင် လို့ မှတ်ပြီးပါပြီ');
       } else if (act === 'block') {
@@ -1822,6 +1837,7 @@ function bindOrderAction(btn) {
         if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'cancelled');
         o.status = 'cancelled';
+        orderTab = 'payfail';
         renderAdminDashboard();
       } else if (act === 'voucher') {
         openAdminVoucher(o);
@@ -1921,6 +1937,8 @@ function periodRange(period, nowMs) {
   return [start, end];
 }
 const isSaleOrder = o => ['confirmed', 'preparing', 'delivered'].includes(o.status);
+// ငွေစာရင်း — ဘောင်ချာထုတ်ပြီးသား (printed) မှ ပေါင်း (Htoo 2026-12-29)
+const isMoneyOrder = o => !!o.printed && isSaleOrder(o);
 
 // ပြင်ဆင်ရန်စာရင်း — အတည်ပြုပြီး + ပြင်ဆင်နေဆဲ အော်ဒါတွေက ပစ္စည်းအရေအတွက် စုထားတာ
 function prepList(orders) {
@@ -1947,7 +1965,7 @@ function salesStats(orders, period, nowMs) {
     const t = new Date(o.created_at).getTime();
     return t >= start && t < end && o.status !== 'cancelled' && o.status !== 'payment_failed';
   });
-  const sale = inPeriod.filter(isSaleOrder);
+  const sale = inPeriod.filter(isMoneyOrder);
   const pending = inPeriod.filter(o => o.status === 'pending' || o.status === 'payment_failed');
   const sum = (list, f) => list.reduce((acc, o) => acc + (o[f] || 0), 0);
   const map = {};
@@ -1970,14 +1988,14 @@ function yangonDateStr(offsetDays) {
     .toISOString().slice(0, 10);
 }
 
-// နေ့ပိတ်စာရင်း — အဲဒီနေ့ (ရန်ကုန်ရက်) ဖန်တီးပြီး အတည်ပြုပြီးသား အော်ဒါတွေပဲ
+// နေ့ပိတ်စာရင်း — အဲဒီနေ့ (ရန်ကုန်ရက်) ဘောင်ချာထုတ်ပြီးသား အော်ဒါတွေပဲ
 function dayCloseStats(orders, dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const start = Date.UTC(y, m - 1, d) - YANGON_MS;
   const end = start + 24 * 60 * 60 * 1000;
   const sale = orders.filter(o => {
-    const t = new Date(o.created_at).getTime();
-    return t >= start && t < end && isSaleOrder(o);
+    const t = new Date(o.printed_at || o.created_at).getTime();
+    return t >= start && t < end && isMoneyOrder(o);
   });
   const sum = f => sale.reduce((acc, o) => acc + (o[f] || 0), 0);
   const map = {};
@@ -2061,9 +2079,9 @@ function renderSalesReport() {
     ).join('') + '</div>' +
     '<div class="sales-grid">' +
       '<div class="sales-stat"><div class="lb">📦 အော်ဒါ</div><div class="vl dark">' + s.orderCount + ' ခု</div>' +
-        '<div class="sub">အတည်ပြုပြီး ' + s.saleCount + ' • စောင့်နေဆဲ ' + s.pendingCount + '</div></div>' +
+        '<div class="sub">ဘောင်ချာထုတ်ပြီး ' + s.saleCount + ' • စောင့်နေဆဲ ' + s.pendingCount + '</div></div>' +
       '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ</div><div class="vl">' + fmt(s.revenue) + '</div>' +
-        '<div class="sub">ကျပ် (ပို့ခ မပါ)</div></div>' +
+        '<div class="sub">ကျပ် (ပို့ခ မပါ၊ ထုတ်ပြီးပဲ)</div></div>' +
       '<div class="sales-stat"><div class="lb">✅ ရပြီးငွေ</div><div class="vl dark">' + fmt(s.received) + '</div>' +
         '<div class="sub">စရံ + ရှင်းပြီး</div></div>' +
       '<div class="sales-stat"><div class="lb">⏳ ကျန်ငွေ</div><div class="vl dark">' + fmt(s.remaining) + '</div>' +
@@ -2094,7 +2112,7 @@ function renderDayClose() {
       '<input type="date" id="dcDate" class="dc-date" value="' + dayCloseDate + '" max="' + today + '">' +
     '</div>' +
     '<div class="prep-head"><div class="prep-title">📅 နေ့ပိတ်စာရင်း — ' + d + '/' + m + '/' + y + '</div>' +
-    '<div class="prep-sub">အတည်ပြုပြီး ဘောင်ချာထုတ်တဲ့ အော်ဒါတွေပဲ ပါတယ်</div></div>' +
+    '<div class="prep-sub">ဘောင်ချာထုတ်ပြီးသား အော်ဒါတွေပဲ ငွေစာရင်းထဲ ပါတယ်</div></div>' +
     '<div class="sales-grid">' +
       '<div class="sales-stat"><div class="lb">🧾 ဘောင်ချာထုတ်ပြီး order</div><div class="vl dark">' + s.orderCount + ' ခု</div></div>' +
       '<div class="sales-stat"><div class="lb">💰 ရောင်းရငွေ (ကျပ်)</div><div class="vl">' + fmt(s.revenue) + '</div></div>' +
@@ -2114,7 +2132,7 @@ function renderDayClose() {
             '<span class="prep-qty">' + row.qty + ' <small>' + esc(unitOf(row.name)) + '</small></span></div>';
         }).join('') +
         '</div>'
-      : '<div class="card"><div class="muted">ဒီနေ့မှာ အတည်ပြုပြီး အော်ဒါ မရှိသေးပါ။</div></div>');
+      : '<div class="card"><div class="muted">ဒီနေ့မှာ ဘောင်ချာထုတ်ပြီး အော်ဒါ မရှိသေးပါ။</div></div>');
   el.querySelectorAll('[data-dc]').forEach(b =>
     b.addEventListener('click', () => {
       dayCloseDate = b.dataset.dc === 'today' ? yangonDateStr(0) : yangonDateStr(-1);
