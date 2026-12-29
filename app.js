@@ -744,7 +744,7 @@ function renderCheckout() {
         esc(m.label) + '<small>' + esc(m.hint) + '</small></button>').join('') + '</div>' +
       '<div class="field hidden" id="fGate"><label>ရောက်မယ့် မြို့ / ကားဂိတ် *</label><input id="inGate" value="' + esc(co.busGate) + '" placeholder="ဥပမာ မန္တလေး — ရွှေမန္တလာ ဂိတ်"><div class="field-error">မြို့ / ဂိတ် ဖြည့်ပေးပါ</div></div>' +
       '<div id="payDetail"></div>' +
-      '<div class="btn-row mt"><button class="btn btn-ghost" id="coBack2">← နောက်သို့</button>' +
+      '<div class="btn-row mt"><button class="btn btn-ghost" id="coBack2">← ပြန်သွားမယ်</button>' +
       '<button class="btn" id="coNext2">နောက်သို့ →</button></div>' +
     '</div>' +
 
@@ -849,7 +849,7 @@ function renderPaymentStep() {
       '<span class="pay-method-txt"><b>' + name + '</b><small>' + sub + '</small></span></button>';
   box.innerHTML =
     '<div class="pay-head">' +
-      '<button type="button" class="pay-back" id="payBack" aria-label="နောက်သို့">←</button>' +
+      '<button type="button" class="pay-back" id="payBack" aria-label="ပြန်သွားမယ်">←</button>' +
       '<div class="pay-logo"><span class="green">Zuu</span> Shop</div>' +
       '<button type="button" class="pay-bag" id="payBag" aria-label="Cart">🛍️</button>' +
     '</div>' +
