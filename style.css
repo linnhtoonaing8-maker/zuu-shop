@@ -572,13 +572,11 @@ a { color: var(--green); }
 .best-fill.gold { background: #eab308; }
 
 /* ---------- လျော့ဈေး % ---------- */
-.p-price-row { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.p-price-row { display: flex; align-items: baseline; gap: 5px; flex-wrap: nowrap; white-space: nowrap; }
 .p-price-new { font-size: 17px; font-weight: 800; color: var(--green); }
 .p-price-old { color: #9ca3af; text-decoration: line-through; font-size: 13px; }
 .disc-pill { background: #dc2626; color: #fff; font-weight: 800; font-size: 12px;
   padding: 3px 9px; border-radius: 999px; box-shadow: 0 2px 6px rgba(220,38,38,.35); }
-.save-box { margin-top: 7px; background: #fef2f2; border: 1px dashed #fca5a5; color: #b91c1c;
-  font-weight: 800; font-size: 12.5px; text-align: center; padding: 5px 4px; border-radius: 9px; }
 .pcard.sold-out .p-price-new { color: var(--muted); }
 .disc-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
   margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--line); }
@@ -749,19 +747,20 @@ html, body { overflow-x: clip; }
   .p-price-row-main { min-height: 62px; align-content: flex-end; }
 }
 
-/* ---------- နှစ်ကုန် 5% လျှော့ဈေး banner (2026-12-29) ---------- */
-.promo-banner { background: linear-gradient(90deg, #14532d, #15803D); color: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; }
+/* ---------- နှစ်ကုန် 3% လျှော့ဈေး banner အနီရင့်+ရွှေ (2026-12-29) ---------- */
+.promo-banner { background: linear-gradient(90deg, #7f1d1d, #b91c1c); color: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; }
 .promo-top { display: flex; align-items: center; gap: 8px; }
 .promo-txt { flex: 1; min-width: 0; }
-.promo-en { font-size: 10px; letter-spacing: 1px; opacity: .9; white-space: nowrap; }
+.promo-en { font-size: 10px; letter-spacing: 1px; color: #fde68a; white-space: nowrap; }
 .promo-title { font-size: 15px; font-weight: 800; line-height: 1.35; }
-.promo-off { flex: none; background: #fff; border: 1.5px dashed #f97316; border-radius: 9px; padding: 3px 10px; white-space: nowrap; }
-.promo-off b { color: #f97316; font-size: 19px; font-weight: 900; }
-.promo-off span { color: #15803D; font-weight: 800; font-size: 11px; }
+.promo-off { flex: none; background: #facc15; border-radius: 9px; padding: 3px 10px; white-space: nowrap; }
+.promo-off b { color: #7f1d1d; font-size: 16px; font-weight: 900; }
+.promo-off span { color: #7f1d1d; font-weight: 800; font-size: 11px; }
 .promo-count { display: flex; gap: 4px; margin-top: 8px; font-size: 10.5px; text-align: center; }
 .promo-count span { flex: 1; background: rgba(255,255,255,.15); border-radius: 7px; padding: 4px 2px; white-space: nowrap; }
 .promo-count b { font-size: 14px; }
 .disc-badge { position: absolute; top: 14px; left: 14px; z-index: 2; background: #dc2626; color: #fff; font-weight: 800; font-size: 11.5px; border-radius: 7px; padding: 2px 7px; }
-.p-price-new { color: #dc2626; font-size: 16px; white-space: nowrap; }
+.p-price-new { color: #dc2626; font-size: 15px; white-space: nowrap; }
+.p-price-old { font-size: 12px; white-space: nowrap; }
 .p-price.disc, .pop-price.disc { color: #dc2626; }
 .pcard.sold-out .p-price-new { color: var(--muted); }

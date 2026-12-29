@@ -145,10 +145,10 @@ function cartEntries() {
   }).filter(Boolean);
 }
 function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
-/* ---------- နှစ်ကုန် အထူးလျှော့ဈေး 5% (2026-12-29 ~ 2027-01-01 00:00 Yangon) ----------
+/* ---------- နှစ်ကုန် အထူးလျှော့ဈေး 3% (Banner မှာ 3%–5% OFF ပြ) (2026-12-29 ~ 2027-01-01 00:00 Yangon) ----------
    အချိန်ကုန်ရင် banner ပျောက် + ဈေးပုံမှန် အလိုအလျောက် ပြန်။
    Server (create_order) မှာလည်း အချိန်တူ စည်းကမ်း ပါတယ် (SQL)။ */
-const PROMO_PERCENT = 5;
+const PROMO_PERCENT = 3;
 const PROMO_END = Date.parse('2027-01-01T00:00:00+06:30');
 function promoActive() { return Date.now() < PROMO_END; }
 function effDiscount(p) {
@@ -166,7 +166,7 @@ function promoBannerHTML() {
     '<div class="promo-top">' +
       '<div class="promo-txt"><div class="promo-en">🎉 HAPPY NEW YEAR</div>' +
       '<div class="promo-title">နှစ်ကုန် အထူးလျှော့ဈေး</div></div>' +
-      '<div class="promo-off"><b>5%</b> <span>OFF</span></div>' +
+      '<div class="promo-off"><b>3%–5%</b> <span>OFF</span></div>' +
     '</div>' +
     '<div class="promo-count" id="promoCount"></div>' +
   '</div>';
@@ -610,10 +610,9 @@ function priceHTML(p) {
   const d = effDiscount(p);
   if (!(d > 0)) return '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>';
   const now = effPrice(p);
-  return '<div><div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
-    '<span class="p-price-old">' + fmt(p.price) + '</span>' +
-    '<span class="disc-pill">-' + d + '%</span></div>' +
-    '<div class="save-box">🎉 ' + fmt(p.price - now) + ' ကျပ် သက်သာတယ်</div></div>';
+  // ဈေးသစ် + ဈေးဟောင်းခြစ် တစ်တန်းတည်း (သက်သာငွေ box မပါ၊ -% တံဆိပ် ပုံပေါ်မှာ ပါပြီး)
+  return '<div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
+    '<span class="p-price-old">' + fmt(p.price) + '</span></div>';
 }
 
 function productCardHTML(p) {
