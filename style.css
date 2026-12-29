@@ -590,3 +590,59 @@ a { color: var(--green); }
 .edit-form { margin-top: 11px; padding-top: 11px; border-top: 1px dashed var(--line); }
 .order-notice { background: #fef9c3; border: 2px dashed #eab308; border-radius: 12px; padding: 14px; text-align: center; font-size: 16px; line-height: 1.6; margin-top: 10px; }
 .order-notice b { font-size: 20px; }
+
+/* ---------- Premium redesign (2026-12-29): grid + search + cart + FAQ ---------- */
+.shop-name h1 { font-size: 18px; font-weight: 800; }
+.account-btn #accountBtnText { display: inline; font-size: 12px; }
+@media (max-width: 380px) { .account-btn #accountBtnText { display: none; } }
+.search-box {
+  display: flex; align-items: center; gap: 8px;
+  border: 1.5px solid var(--line); border-radius: 999px;
+  padding: 4px 8px 4px 16px; margin-bottom: 12px; background: #fff;
+}
+.search-box:focus-within { border-color: var(--green); }
+.search-box input { flex: 1; min-width: 0; border: none; outline: none; padding: 8px 0; background: transparent; }
+.search-clear { border: none; background: var(--soft); border-radius: 50%; width: 28px; height: 28px; flex: none; }
+.cat-bar { background: transparent; border: none; border-bottom: 2px solid var(--line); border-radius: 0; padding: 0; margin-bottom: 16px; }
+.cat-btn { border-radius: 0; padding: 10px 4px; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.cat-btn.active { background: transparent; color: var(--green); border-bottom-color: var(--green); }
+body.beauty-theme .cat-btn.active { color: #db2777; border-bottom-color: #db2777; }
+.plist { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (min-width: 700px) { .plist { grid-template-columns: repeat(4, 1fr); } }
+.pcard { flex-direction: column; align-items: stretch; padding: 8px; gap: 8px; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.p-photo { width: 100%; height: 132px; border-radius: 10px; }
+.p-body { flex: 1; }
+.p-name { min-height: 2.9em; }
+.p-price { font-size: 15px; }
+.pcard:not(.in-cart) .stepper button[data-dec],
+.pcard:not(.in-cart) .stepper .qty { display: none; }
+.pcard .stepper button { width: 30px; height: 30px; }
+.stock-badge { top: 14px; left: 14px; }
+.cart-item { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cart-item:last-child { border-bottom: none; }
+.cart-item img, .cart-ph { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 10px; background: var(--green-pale); display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.cart-item-body { flex: 1; min-width: 0; }
+.cart-item-body .p-name { min-height: 0; }
+.cart-remove { border: none; background: none; color: var(--red); font-size: 13px; font-weight: 700; padding: 4px 0 0; }
+.cart-stepper { gap: 6px; }
+.cart-stepper button { width: 28px; height: 28px; }
+.co-steps { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.co-step { font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.co-step.now { color: var(--green); }
+.co-step.done { color: var(--green-dark); }
+.co-step-line { flex: 1; height: 2px; background: var(--line); border-radius: 2px; }
+.success-card { text-align: center; padding: 22px 16px; }
+.success-check { font-size: 52px; line-height: 1.2; }
+.success-title { font-size: 21px; font-weight: 800; color: var(--green); margin: 4px 0; }
+.success-order-no { display: inline-block; border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 16px; margin: 12px 0; font-size: 14px; }
+.success-items { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.success-items .green { color: var(--green); }
+.telegram-btn { display: block; text-align: center; text-decoration: none; color: #229ED9; border-color: #229ED9; }
+.faq-wrap { margin-top: 26px; }
+.faq-item { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #fff; }
+.faq-item summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+.faq-item summary::-webkit-details-marker { display: none; }
+.faq-arrow { color: var(--green); transition: transform .2s; }
+.faq-item[open] .faq-arrow { transform: rotate(180deg); }
+.faq-answer { padding: 0 14px 14px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.faq-contact { background: var(--green-pale); border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.7; }
