@@ -145,10 +145,57 @@ function cartEntries() {
   }).filter(Boolean);
 }
 function cartCount() { return cartEntries().reduce((a, e) => a + e.qty, 0); }
+/* ---------- နှစ်ကုန် အထူးလျှော့ဈေး 5% (2026-12-29 ~ 2027-01-01 00:00 Yangon) ----------
+   အချိန်ကုန်ရင် banner ပျောက် + ဈေးပုံမှန် အလိုအလျောက် ပြန်။
+   Server (create_order) မှာလည်း အချိန်တူ စည်းကမ်း ပါတယ် (SQL)။ */
+const PROMO_PERCENT = 5;
+const PROMO_END = Date.parse('2027-01-01T00:00:00+06:30');
+function promoActive() { return Date.now() < PROMO_END; }
+function effDiscount(p) {
+  return Math.max(p.discount_percent || 0, promoActive() ? PROMO_PERCENT : 0);
+}
 // လျော့ဈေး % ရှိရင် လျော့ပြီးဈေး (အတိအကျ၊ မဝိုင်းဘူး)
 function effPrice(p) {
-  const d = p.discount_percent || 0;
+  const d = effDiscount(p);
   return d > 0 ? Math.round(p.price * (100 - d) / 100) : p.price;
+}
+let promoTimer = null;
+function promoBannerHTML() {
+  if (!promoActive()) return '';
+  return '<div class="promo-banner" id="promoBanner">' +
+    '<div class="promo-top">' +
+      '<div class="promo-txt"><div class="promo-en">🎉 HAPPY NEW YEAR</div>' +
+      '<div class="promo-title">နှစ်ကုန် အထူးလျှော့ဈေး</div></div>' +
+      '<div class="promo-off"><b>5%</b> <span>OFF</span></div>' +
+    '</div>' +
+    '<div class="promo-count" id="promoCount"></div>' +
+  '</div>';
+}
+function startPromoCountdown() {
+  clearInterval(promoTimer);
+  const el = document.getElementById('promoCount');
+  if (!el) return;
+  const tick = () => {
+    const left = PROMO_END - Date.now();
+    if (left <= 0) {
+      clearInterval(promoTimer);
+      // အချိန်ကုန် — banner ဖြုတ်၊ ပစ္စည်းမျက်နှာမှာဆို ဈေးပုံမှန် ပြန်ပြ
+      if (route === 'customer' && step === 1) { renderProducts(); renderCartBar(); }
+      else { const b = document.getElementById('promoBanner'); if (b) b.remove(); }
+      return;
+    }
+    const sec = Math.floor(left / 1000);
+    const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600),
+          m = Math.floor(sec % 3600 / 60), ss = sec % 60;
+    const p2 = n => String(n).padStart(2, '0');
+    el.innerHTML =
+      '<span><b>' + p2(d) + '</b> ရက်</span>' +
+      '<span><b>' + p2(h) + '</b> နာရီ</span>' +
+      '<span><b>' + p2(m) + '</b> မိနစ်</span>' +
+      '<span><b>' + p2(ss) + '</b> စက္ကန့်</span>';
+  };
+  tick();
+  promoTimer = setInterval(tick, 1000);
 }
 function productTotal() { return cartEntries().reduce((a, e) => a + e.qty * effPrice(e.p), 0); }
 function setQty(id, qty) {
@@ -405,7 +452,7 @@ function popularStripHTML(popular) {
         : '<span class="pop-emoji">' + (p.category === 'beauty' ? '💅' : '🥭') + '</span>';
       return '<button class="pop-chip" data-pop-jump="' + p.id + '">' + photo +
         '<span class="pop-text"><span class="pop-name">' + esc(short) + '</span>' +
-        '<span class="pop-price">' + fmt(effPrice(p)) + ' ကျပ်</span></span></button>';
+        '<span class="pop-price' + (effDiscount(p) > 0 ? ' disc' : '') + '">' + fmt(effPrice(p)) + ' ကျပ်</span></span></button>';
     }).join('') + '</div>';
 }
 
@@ -481,6 +528,7 @@ function renderProducts() {
         (c === 'food' ? '🧺 ' : '💄 ') + CAT_LABELS[c] + '</button>'
       ).join('') +
     '</div>' +
+    promoBannerHTML() +
     '<div id="catBody">' + catBodyHTML() + '</div>' +
     faqHTML() +
     '</div>';
@@ -498,6 +546,7 @@ function renderProducts() {
   const clr = $('#searchClear');
   if (clr) clr.addEventListener('click', () => { searchQ = ''; renderProducts(); renderCartBar(); });
   bindCatBody();
+  startPromoCountdown();
 }
 
 /* ============================================================
@@ -524,7 +573,8 @@ function renderCart() {
             : '<span class="cart-ph">' + (e.p.category === 'beauty' ? '💅' : '🥭') + '</span>') +
           '<div class="cart-item-body"><div class="p-name">' + esc(e.p.name) + '</div>' +
             (e.p.pack ? '<div class="p-pack">' + esc(e.p.pack) + '</div>' : '') +
-            '<div class="p-price">' + fmt(effPrice(e.p)) + ' ကျပ်</div>' +
+            '<div class="p-price' + (effDiscount(e.p) > 0 ? ' disc' : '') + '">' + fmt(effPrice(e.p)) + ' ကျပ်' +
+              (effDiscount(e.p) > 0 ? ' <span class="p-price-old">' + fmt(e.p.price) + '</span>' : '') + '</div>' +
             '<button class="cart-remove" data-cart-remove="' + e.p.id + '">🗑️ ဖျက်မယ်</button></div>' +
           '<div class="stepper cart-stepper">' +
             '<button data-cart-dec="' + e.p.id + '">−</button>' +
@@ -557,7 +607,7 @@ function productPhotoHTML(p) {
 }
 
 function priceHTML(p) {
-  const d = p.discount_percent || 0;
+  const d = effDiscount(p);
   if (!(d > 0)) return '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>';
   const now = effPrice(p);
   return '<div><div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
@@ -573,8 +623,10 @@ function productCardHTML(p) {
   const packLine = (p.pack ? esc(p.pack) : '') +
     (det ? (p.pack ? ' · ' : '') +
       '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' : '');
+  const disc = effDiscount(p);
   return '<div class="pcard' + (soldOut ? ' sold-out' : '') + (qty > 0 ? ' in-cart' : '') + '" data-pcard="' + p.id + '">' +
     productPhotoHTML(p) +
+    (disc > 0 && !soldOut ? '<div class="disc-badge">-' + disc + '%</div>' : '') +
     (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
       '<div class="p-name">' + esc(p.name) + '</div>' +
