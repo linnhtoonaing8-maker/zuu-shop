@@ -31,13 +31,7 @@ body {
   padding-bottom: 84px; /* sticky cart bar အတွက် */
 }
 body.admin-mode { padding-bottom: 24px; }
-/* အလှကုန် tab — နောက်ခံ အဖြူပဲ၊ ခလုတ်/ဈေး/ခေါင်းစဉ် ပန်းရောင် (Htoo 2026-12-27) */
-body.beauty-theme {
-  --green: #db2777;
-  --green-dark: #9d174d;
-  --green-light: #fbcfe8;
-  --green-pale: #fdf2f8;
-}
+/* အလှကုန် tab — စားသောက်ကုန်နဲ့ အရောင်တူ အစိမ်း #15803D (Htoo 2026-12-29) */
 img { max-width: 100%; display: block; }
 button, a, label, .stepper, .p-card, .tab-btn, .pay-opt { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button { font-family: inherit; cursor: pointer; }
@@ -615,7 +609,6 @@ a { color: var(--green); }
 .cat-bar { background: transparent; border: none; border-bottom: 2px solid var(--line); border-radius: 0; padding: 0; margin-bottom: 16px; }
 .cat-btn { border-radius: 0; padding: 10px 4px; border-bottom: 3px solid transparent; margin-bottom: -2px; }
 .cat-btn.active { background: transparent; color: var(--green); border-bottom-color: var(--green); }
-body.beauty-theme .cat-btn.active { color: #db2777; border-bottom-color: #db2777; }
 .plist { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (min-width: 700px) { .plist { grid-template-columns: repeat(4, 1fr); } }
 .pcard { flex-direction: column; align-items: stretch; padding: 8px; gap: 8px; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.05); }
