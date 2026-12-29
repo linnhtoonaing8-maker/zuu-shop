@@ -20,7 +20,8 @@
   --red: #B91C1C;
   --radius: 14px;
 }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body {
   font-family: "Noto Sans Myanmar", "Myanmar Text", system-ui, -apple-system, sans-serif;
   background: var(--bg);
@@ -38,8 +39,9 @@ body.beauty-theme {
   --green-pale: #fdf2f8;
 }
 img { max-width: 100%; display: block; }
+button, a, label, .stepper, .p-card, .tab-btn, .pay-opt { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button { font-family: inherit; cursor: pointer; }
-input, select, textarea { font-family: inherit; font-size: 15px; }
+input, select, textarea { font-family: inherit; font-size: 16px; } /* 16px အောက်ဆို ဖုန်း focus zoom ဝင်တယ် */
 a { color: var(--green); }
 
 /* ---------- Sticky header + steps ---------- */
