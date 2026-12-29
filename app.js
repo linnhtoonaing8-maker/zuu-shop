@@ -421,9 +421,9 @@ function faqHTML() {
      'KPay / WavePay နံပါတ်ကို ပေးရမယ့်ပမာဏ အတိအကျ လွှဲပြီး၊ ငွေလွှဲပြေစာပုံ (screenshot) တင်ပေးပါ။ ဆိုင်က ပြေစာစစ်ပြီး အတည်ပြုပေးပါမယ်။']
   ];
   return '<div class="faq-wrap"><div class="section-title">❓ အမေးများဆုံး မေးခွန်းများ</div>' +
-    items.map(it => '<details class="faq-item"><summary>' + it[0] + '<span class="faq-arrow">▾</span></summary>' +
+    items.map(it => '<details class="faq-item"><summary><span class="faq-q">' + it[0] + '</span><span class="faq-arrow">▾</span></summary>' +
       '<div class="faq-answer">' + esc(it[1]) + '</div></details>').join('') +
-    '<div class="faq-contact">အခြားမေးခွန်းရှိရင် ဆက်သွယ်ပါ — ဖုန်း <a href="tel:+959690951338">09 690951338</a> • Telegram <a href="https://t.me/Zuuzuushopsupport_bot" target="_blank" rel="noopener">@Zuuzuushopsupport_bot</a></div></div>';
+    '</div>';
 }
 
 function catBodyHTML() {
