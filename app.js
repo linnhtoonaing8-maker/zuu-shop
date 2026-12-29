@@ -753,7 +753,7 @@ function renderCheckout() {
       '<label class="check-line"><input type="checkbox" id="termsChk"' + (co.terms ? ' checked' : '') + '> <span>စည်းကမ်းသတ်မှတ်ချက်များကို ဖတ်ပြီး သဘောတူပါတယ် — <a href="#" id="termsReadLink">ဖတ်ရန်</a></span></label>' +
       '<button class="btn" id="placeBtn" disabled>🛍️ Order တင်မယ်</button>' +
       '<div class="muted small center" style="margin-top:8px" id="placeHint">ငွေရှင်းနည်း ရွေး + ပြေစာတင် + စည်းကမ်း သဘောတူမှ Order တင်လို့ရပါတယ်</div>' +
-      '<div class="pay-secure">🔒 Your order information is secure and encrypted.</div>' +
+      '<div class="pay-secure">🔒 သင့် Order အချက်အလက် လုံခြုံစွာ ထိန်းသိမ်းထားပါတယ်။</div>' +
     '</div>' +
     '</div>';
 
@@ -858,41 +858,41 @@ function renderPaymentStep() {
       '<span class="pay-step"><i>2</i>Shipping</span><span class="pay-step-line"></span>' +
       '<span class="pay-step now"><i>3</i>Payment</span>' +
     '</div>' +
-    '<h2 class="pay-title">Payment &amp; Screenshot</h2>' +
+    '<h2 class="pay-title">ငွေပေးချေမှုနှင့် ပြေစာပုံ</h2>' +
     '<div class="pay-card2">' +
       '<div class="pay-amt-lbl">ပေးချေရမည့်ပမာဏ</div>' +
-      '<div class="pay-amt" id="payNowAmt">MMK ' + fmt(t.payNow) + '</div>' +
+      '<div class="pay-amt" id="payNowAmt">' + fmt(t.payNow) + ' ကျပ်</div>' +
       '<div class="pay-div"></div>' +
-      '<div class="pay-sub-lbl">Select Payment Method</div>' +
+      '<div class="pay-sub-lbl">ငွေလွှဲမည့်အမျိုးအစား ရွေးရန်</div>' +
       methodRow('KPay', 'KPay', 'KBZ Pay') +
       methodRow('WavePay', 'WavePay', 'Wave Money') +
     '</div>' +
     '<div class="pay-card2">' +
-      '<div class="pay-card-head"><b>' + (isK ? 'KPay' : 'WavePay') + ' Account Number</b>' +
-      '<span class="pay-verified">🛡️ Secure &amp; Verified</span></div>' +
+      '<div class="pay-card-head"><b>' + (isK ? 'KPay' : 'WavePay') + ' ဖုန်းနံပါတ်</b>' +
+      '<span class="pay-verified">🛡️ လုံခြုံစိတ်ချရ</span></div>' +
       '<div class="pay-num-row"><span class="pay-num">' + esc(num) + '</span>' +
-      '<button type="button" class="pay-copy" id="payCopy">📋 Copy</button></div>' +
-      '<div class="muted small">Please transfer the exact amount to this account.</div>' +
+      '<button type="button" class="pay-copy" id="payCopy">ကူးယူရန်</button></div>' +
+      '<div class="muted small">ဒီနံပါတ်သို့ ပမာဏအတိအကျ လွှဲပေးပါ။</div>' +
     '</div>' +
     '<div class="pay-card2 pay-qr-card">' +
-      '<div class="pay-card-head"><b>Scan QR Code to Pay</b>' +
-      '<span class="pay-verified">▦ Verified QR</span></div>' +
+      '<div class="pay-card-head"><b>QR Scan ဖတ်၍ ပေးချေရန်</b>' +
+      '<span class="pay-verified">▦ အတည်ပြုပြီး QR</span></div>' +
       '<img class="pay-qr" src="photos/' + (isK ? 'kpay-qr.png' : 'wavepay-qr.png') + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
-      '<div>Scan with ' + (isK ? 'KPay' : 'WavePay') + '</div>' +
-      '<div class="pay-qr-note">✅ This QR is valid for this order only.</div>' +
+      '<div>' + (isK ? 'KPay' : 'WavePay') + ' ဖြင့် Scan ဖတ်ပါ</div>' +
+      '<div class="pay-qr-note">✅ ဒီ QR က ဒီ Order အတွက်ပဲ သုံးလို့ရပါတယ်။</div>' +
     '</div>' +
     '<div class="pay-card2">' +
-      '<div class="pay-card-head"><b>Upload Screenshot</b>' +
-      '<span class="muted small">📷 For verification</span></div>' +
+      '<div class="pay-card-head"><b>ပြေစာပုံ တင်ရန်</b>' +
+      '<span class="muted small">📷 စစ်ဆေးရန်</span></div>' +
       '<label class="pay-upload' + (co.receiptFile ? ' done' : '') + '" for="receiptInput">' +
         (co.receiptFile
           ? (co.receiptPreview ? '<img class="pay-receipt-thumb" src="' + co.receiptPreview + '" alt="ပြေစာပုံ">' : '') +
             '<b class="green">✅ ပြေစာပုံ တင်ပြီး</b><span class="muted small">' + esc(co.receiptFile.name) + ' · ပြောင်းရန် နှိပ်ပါ</span>'
-          : '<span class="pay-upload-ic">🖼️</span><b>Tap to upload screenshot</b>' +
-            '<span class="muted small">JPG or PNG only, max 5MB</span>') +
+          : '<span class="pay-upload-ic">🖼️</span><b>ပြေစာပုံ တင်ရန် နှိပ်ပါ</b>' +
+            '<span class="muted small">JPG / PNG ပုံသာ၊ အများဆုံး 5MB</span>') +
       '</label>' +
       '<input type="file" id="receiptInput" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>' +
-      '<div class="muted small" style="margin-top:8px">Once uploaded, our team will verify your payment shortly.</div>' +
+      '<div class="muted small" style="margin-top:8px">တင်ပြီးရင် ငွေရောက်မရောက် စစ်ဆေးပေးပါမယ်။</div>' +
     '</div>';
   $('#payBack').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
   $('#payBag').addEventListener('click', () => navTo(2, true));
@@ -972,7 +972,7 @@ function validPhone(p) { return /^09\d{7,9}$/.test(normPhone(p)); }
 function syncTransferAmount() {
   // ပမာဏက payNow အတိုင်း အလိုအလျောက် — Payment မျက်နှာက MMK ပမာဏ update
   const el = $('#payNowAmt');
-  if (el) el.textContent = 'MMK ' + fmt(totals().payNow);
+  if (el) el.textContent = fmt(totals().payNow) + ' ကျပ်';
 }
 
 function setSectionState(secId, badgeId, num, done, active, locked) {
