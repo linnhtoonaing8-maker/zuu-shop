@@ -1404,14 +1404,44 @@ function canShareFiles() {
   } catch (e) { return false; }
 }
 
+/* Canvas -> Blob ကို synchronous လုပ်တယ် — toBlob await လုပ်ရင်
+   user-activation ကုန်ပြီး navigator.share က NotAllowedError နဲ့
+   ပယ်ခံရနိုင်တယ် (in-app browser / WebView မှာ ပိုဖြစ်)။ */
+function canvasPngBlobSync(c) {
+  const dataUrl = c.toDataURL('image/png');
+  const bin = atob(dataUrl.split(',')[1] || '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { blob: new Blob([bytes], { type: 'image/png' }), dataUrl };
+}
+
+/* Share/print မရတဲ့ browser (Telegram/Facebook in-app browser စသည်) အတွက်
+   ဘောင်ချာပုံကို modal နဲ့ ပြပေးတယ် — ပုံကို ဖိပြီး သိမ်း / PNG သိမ်း ပြီး
+   printer app ထဲက ထုတ်လို့ရတယ်။ တိတ်တိတ်လေး ဘာမှ မဖြစ်တာ မဖြစ်အောင်။ */
+function showVoucherImageModal(o, items) {
+  const c = drawVoucherCanvas(o, items, 1152, true);
+  const dataUrl = c.toDataURL('image/png');
+  openModal('<button class="modal-close" id="mClose">✕</button><h3>🖨️ ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
+    '<div class="alert warn">ဒီ browser ထဲက တိုက်ရိုက် print ထုတ်လို့ မရပါ။<br>' +
+    'အောက်က ပုံကို <b>ဖိပြီး သိမ်း</b>ပြီး Easy Thermal Print app ထဲက ထုတ်ပါ၊ ' +
+    'ဒါမှမဟုတ် <b>Chrome / Zuu app</b> နဲ့ ဖွင့်ပြီး print ထုတ်ပါ။</div>' +
+    '<img src="' + dataUrl + '" alt="ဘောင်ချာ" style="width:100%;border:1px solid #ddd;border-radius:8px;margin-top:10px">' +
+    '<div class="btn-row mt">' +
+      '<button class="btn" id="mSavePng">⬇️ PNG သိမ်းမယ်</button>' +
+      '<button class="btn btn-outline" id="mWinPrint">Browser print</button>' +
+    '</div>');
+  $('#mClose').addEventListener('click', closeModal);
+  $('#mSavePng').addEventListener('click', () => downloadVoucherPNG(o, items));
+  $('#mWinPrint').addEventListener('click', () => printVoucher(o, items));
+  return false; // တကယ် မထုတ်ရသေးလို့ printed မမှတ်ဘူး
+}
+
 async function shareVoucherPNG(o, items) {
   const c = drawVoucherCanvas(o, items, 1152, true);
-  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
-  if (!blob) { downloadVoucherPNG(o, items); return false; }
+  const { blob } = canvasPngBlobSync(c);
   const file = new File([blob], o.order_no + '.png', { type: 'image/png' });
   if (!navigator.canShare || !navigator.canShare({ files: [file] })) {
-    downloadVoucherPNG(o, items);
-    return false;
+    return showVoucherImageModal(o, items);
   }
   try {
     await navigator.share({ files: [file], title: 'Zuu Online Shop — ' + o.order_no });
@@ -1419,8 +1449,7 @@ async function shareVoucherPNG(o, items) {
     return true;
   } catch (e) {
     if (e && e.name === 'AbortError') return false; // သုံးစွဲသူက share ပိတ်လိုက်
-    downloadVoucherPNG(o, items);
-    return false;
+    return showVoucherImageModal(o, items);
   }
 }
 
@@ -1549,7 +1578,7 @@ async function printVoucherNative(o, items) {
     return true;
   } catch (e) {
     toast('Print မရပါ — ' + (e && e.message ? e.message : 'Printer ချိတ်လို့ မရပါ'));
-    return false;
+    return showVoucherImageModal(o, items);
   }
 }
 
@@ -1560,8 +1589,9 @@ async function printVoucherNative(o, items) {
 async function printVoucherSmart(o, items) {
   if (isNativeApp()) return await printVoucherNative(o, items);
   if (canShareFiles()) return await shareVoucherPNG(o, items);
-  printVoucher(o, items);
-  return true;
+  /* Share မရရင် window.print() က in-app browser မှာ ဘာမှ မဖြစ်ဘဲ
+     တိတ်တိတ်လေး ပျောက်သွားတယ် — ဘောင်ချာပုံ modal ပြပေးမယ်။ */
+  return showVoucherImageModal(o, items);
 }
 
 /* ============================================================
