@@ -172,23 +172,34 @@ a { color: var(--green); }
 }
 .p-line-total span { font-weight: 400; color: var(--muted); font-size: 12px; margin-right: 4px; }
 
-/* 🔥 လူကြိုက်အများဆုံး — အတန်းသေး တစ်ကြောင်းတည်း */
-.pop-strip { display: flex; gap: 10px; }
+/* 🔥 လူကြိုက်အများဆုံး — ဖုန်း: ပုံ အပေါ် / နာမည်အပြည့် အလယ် / ဈေး အောက်
+   (2026-12-29: ၃ ခုမှာ ကတ်ကျဉ်းပြီး နာမည်/ဈေး ထပ်ထွက်လို့ ပြင်) */
+.pop-strip { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pop-strip.pop-n1 { grid-template-columns: minmax(0, 180px); }
+.pop-strip.pop-n2, .pop-strip.pop-n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pop-chip {
-  flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; text-align: left;
-  background: #fff; border: 2px solid #f97316; border-radius: 10px; padding: 8px;
+  min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center;
+  background: #fff; border: 1.5px solid #f97316; border-radius: 12px; padding: 6px;
 }
 .pop-chip img {
-  width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: 8px;
+  width: 100%; height: 70px; flex: none; object-fit: cover; border-radius: 8px;
 }
 .pop-chip .pop-emoji {
-  width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 70px; flex: none; display: flex; align-items: center; justify-content: center;
   background: var(--green-pale); border-radius: 8px; font-size: 24px;
 }
-.pop-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.45; }
-.pop-name { font-size: 12px; font-weight: 700; }
-.pop-price { font-size: 12px; font-weight: 800; color: var(--green); white-space: nowrap; }
-@media (min-width: 700px) { .pop-chip { flex: 0 1 260px; } }
+.pop-text { min-width: 0; width: 100%; flex: 1; display: flex; flex-direction: column; line-height: 1.45; }
+.pop-name { font-size: 11px; font-weight: 700; margin-top: 5px; overflow-wrap: break-word; }
+.pop-price { font-size: 12px; font-weight: 800; color: var(--green); white-space: nowrap; margin-top: auto; padding-top: 3px; }
+/* Tablet/Computer: အရင်ပုံစံ (ပုံ ဘယ်၊ စာ ညာ) ထိန်း */
+@media (min-width: 700px) {
+  .pop-strip, .pop-strip.pop-n1, .pop-strip.pop-n2, .pop-strip.pop-n4 { display: flex; gap: 10px; }
+  .pop-chip { flex: 0 1 260px; flex-direction: row; gap: 8px; align-items: center; text-align: left; padding: 8px; border-width: 2px; border-radius: 10px; }
+  .pop-chip img, .pop-chip .pop-emoji { width: 44px; height: 44px; }
+  .pop-text { width: auto; flex: 1; }
+  .pop-name { font-size: 12px; margin-top: 0; }
+  .pop-price { margin-top: 0; padding-top: 0; }
+}
 
 /* ---------- Stock: ကုန်သွားတဲ့ ပစ္စည်း ---------- */
 .pcard { position: relative; }
@@ -727,7 +738,7 @@ html, body { overflow-x: clip; }
 @media (min-width: 700px) { .plist { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .sales-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pcard { min-width: 0; }
-.p-name, .p-pack, .pop-name, .faq-answer { overflow-wrap: anywhere; }
+.p-name, .p-pack, .faq-answer { overflow-wrap: anywhere; }
 .p-price-row-main { flex-wrap: wrap; row-gap: 6px; }
 .p-price-row-main .stepper { margin-left: auto; gap: 5px; }
 .pcard .stepper button { width: 28px; height: 28px; flex: none; }

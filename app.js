@@ -445,13 +445,12 @@ function renderCartBar() {
    ============================================================ */
 function popularStripHTML(popular) {
   return '<div class="section-title">🔥 လူကြိုက်အများဆုံး</div>' +
-    '<div class="pop-strip">' + popular.map(p => {
-      const short = String(p.name || '').split(' ')[0];
+    '<div class="pop-strip pop-n' + popular.length + '">' + popular.map(p => {
       const photo = p.image_url
         ? '<img src="' + esc(p.image_url) + '" alt="' + esc(p.name) + '" loading="lazy">'
         : '<span class="pop-emoji">' + (p.category === 'beauty' ? '💅' : '🥭') + '</span>';
       return '<button class="pop-chip" data-pop-jump="' + p.id + '">' + photo +
-        '<span class="pop-text"><span class="pop-name">' + esc(short) + '</span>' +
+        '<span class="pop-text"><span class="pop-name">' + esc(p.name) + '</span>' +
         '<span class="pop-price' + (effDiscount(p) > 0 ? ' disc' : '') + '">' + fmt(effPrice(p)) + ' ကျပ်</span></span></button>';
     }).join('') + '</div>';
 }
