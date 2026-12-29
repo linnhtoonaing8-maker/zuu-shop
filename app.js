@@ -610,7 +610,7 @@ function priceHTML(p) {
   const d = effDiscount(p);
   if (!(d > 0)) return '<div class="p-price">' + fmt(p.price) + ' ကျပ်</div>';
   const now = effPrice(p);
-  // ဈေးသစ် + ဈေးဟောင်းခြစ် တစ်တန်းတည်း (သက်သာငွေ box မပါ၊ -% တံဆိပ် ပုံပေါ်မှာ ပါပြီး)
+  // ဈေးသစ် + ဈေးဟောင်းခြစ် တစ်တန်းတည်း (သက်သာငွေ box မပါ၊ -% တံဆိပ်လည်း မပါ (Htoo 2026-12-29))
   return '<div class="p-price-row"><span class="p-price-new">' + fmt(now) + ' ကျပ်</span>' +
     '<span class="p-price-old">' + fmt(p.price) + '</span></div>';
 }
@@ -622,10 +622,8 @@ function productCardHTML(p) {
   const packLine = (p.pack ? esc(p.pack) : '') +
     (det ? (p.pack ? ' · ' : '') +
       '<button class="p-details-btn" data-det="' + p.id + '">အသေးစိတ် ' + (detailsOpen[p.id] ? '▴' : '▾') + '</button>' : '');
-  const disc = effDiscount(p);
   return '<div class="pcard' + (soldOut ? ' sold-out' : '') + (qty > 0 ? ' in-cart' : '') + '" data-pcard="' + p.id + '">' +
     productPhotoHTML(p) +
-    (disc > 0 && !soldOut ? '<div class="disc-badge">-' + disc + '%</div>' : '') +
     (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
       '<div class="p-name">' + esc(p.name) + '</div>' +
