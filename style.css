@@ -614,8 +614,7 @@ a { color: var(--green); }
 .p-body { flex: 1; }
 .p-name { min-height: 2.9em; }
 .p-price { font-size: 15px; }
-.pcard:not(.in-cart) .stepper button[data-dec],
-.pcard:not(.in-cart) .stepper .qty { display: none; }
+/* Stepper − 0 + အမြဲပေါ် (2026-12-29): qty 0 မှာလည်း − ဖျော့ပြီး ပေါ် */
 .pcard .stepper button { width: 30px; height: 30px; }
 .stock-badge { top: 14px; left: 14px; }
 .cart-item { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
