@@ -710,3 +710,9 @@ body.beauty-theme .cat-btn.active { color: #db2777; border-bottom-color: #db2777
 .success-item-txt { flex:1; display:flex; flex-direction:column; min-width:0; }
 .success-item-txt small { color:var(--muted); }
 .success-note { text-align:left; background:var(--green-pale); border-radius:12px; padding:12px 14px; font-size:13.5px; }
+
+/* Grid ကတ်အမြင့် ညီ (2026-12-29): စုစုပေါင်း နေရာ ကြိုချန် */
+.p-pack { min-height: 1.45em; }
+.p-price-row-main { margin-top: auto; min-height: 30px; }
+.p-line-total { min-height: 1.45em; line-height: 1.45; }
+.p-line-total.empty { visibility: hidden; }

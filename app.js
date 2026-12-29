@@ -578,7 +578,7 @@ function productCardHTML(p) {
     (soldOut ? '<div class="stock-badge">ကုန်သွားပြီ</div>' : '') +
     '<div class="p-body">' +
       '<div class="p-name">' + esc(p.name) + '</div>' +
-      (packLine ? '<div class="p-pack">' + packLine + '</div>' : '') +
+      '<div class="p-pack">' + (packLine || '&nbsp;') + '</div>' +
       (det && detailsOpen[p.id] ? '<div class="p-details">' + esc(det) + '</div>' : '') +
       '<div class="p-price-row-main">' + priceHTML(p) +
         '<div class="stepper">' +
@@ -587,7 +587,7 @@ function productCardHTML(p) {
           '<button data-inc="' + p.id + '"' + (soldOut ? ' disabled' : '') + '>+</button>' +
         '</div>' +
       '</div>' +
-      '<div class="p-line-total"' + (qty === 0 ? ' style="display:none"' : '') + '><span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်</div>' +
+      '<div class="p-line-total' + (qty === 0 ? ' empty' : '') + '"><span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်</div>' +
     '</div></div>';
 }
 
@@ -646,7 +646,7 @@ function updateCardQty(card, id) {
   card.classList.toggle('in-cart', qty > 0);
   const lt = card.querySelector('.p-line-total');
   if (lt) {
-    lt.style.display = qty === 0 ? 'none' : '';
+    lt.classList.toggle('empty', qty === 0);
     if (p) lt.innerHTML = '<span>စုစုပေါင်း</span>' + fmt(effPrice(p) * qty) + ' ကျပ်';
   }
 }
