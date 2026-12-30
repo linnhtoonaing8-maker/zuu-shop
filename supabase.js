@@ -17,7 +17,9 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const ADMIN_EMAIL = 'zuezuez268@gmail.com';
 
 // Supabase JS client (CDN ကနေ supabase-js v2 load လုပ်ထားရမယ်)
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+/* CDN library load မရရင် ဒီ file တစ်ခုလုံး မပျက်အောင် null ထားတယ် —
+   app.js က စစ်ပြီး error + ပြန်ဖွင့်ခလုတ် ပြမယ် (spinner ကပ်မနေအောင်) */
+const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 /* ---------------- ဖုန်း normalize ---------------- */
 function normPhone(p) {

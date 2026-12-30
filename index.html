@@ -90,7 +90,20 @@
   <!-- 80mm print area (print လုပ်ချိန်မှ ဖြည့်) -->
   <div id="print-area"></div>
 
-  <script defer src="supabase.js?v=12"></script>
-  <script defer src="app.js?v=50"></script>
+  <script defer src="supabase.js?v=13"></script>
+  <script defer src="app.js?v=51"></script>
+  <script>
+    /* Watchdog: CDN / လိုင်း ကြောင့် app မပွင့်ရင် spinner ကပ်မနေအောင်
+       ၁၅ စက္ကန့်ကြာရင် error + ပြန်ဖွင့်ခလုတ် ပြမယ်။
+       App ပွင့်ပြီးသားဆို (window.__zuuReady) ဘာမှ မလုပ်ဘူး။ */
+    setTimeout(function () {
+      if (window.__zuuReady) return;
+      var app = document.getElementById('app');
+      if (!app) return;
+      app.innerHTML = '<div class="page"><div class="alert err">' +
+        'ချိတ်ဆက်မှု မရပါ — အင်တာနက် စစ်ပြီး ပြန်ဖွင့်ပေးပါ။<br>' +
+        '<button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div></div>';
+    }, 15000);
+  </script>
 </body>
 </html>

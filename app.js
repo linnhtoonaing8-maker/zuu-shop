@@ -131,8 +131,19 @@ function fallbackCopy(txt, done) {
 const S = k => SETTINGS[k] !== undefined && SETTINGS[k] !== '' ? SETTINGS[k] : null;
 const depositAmount = () => parseInt(S('deposit_amount') || '5000', 10);
 const gateFee = () => parseInt(S('bus_gate_fee') || '4000', 10);
-const kpayNumber = () => S('kpay_number') || '09796060769';
-const waveNumber = () => S('wave_number') || '09796060769';
+const DEFAULT_PAY_NUMBER = '09796060769';
+const kpayNumber = () => S('kpay_number') || DEFAULT_PAY_NUMBER;
+const waveNumber = () => S('wave_number') || DEFAULT_PAY_NUMBER;
+/* QR ပုံ: settings မှာ kpay_qr_url / wave_qr_url ထည့်ထားရင် အဲဒါသုံး။
+   နံပါတ် ပြောင်းထားပြီး QR အသစ် မထည့်ရသေးရင် QR ဟောင်း (နံပါတ်ဟောင်း)
+   မပြဘူး — ဝယ်သူ နံပါတ်ဟောင်းကို လွှဲမိတာ ကာကွယ်ဖို့။ */
+function payQrSrc(isK) {
+  const url = S(isK ? 'kpay_qr_url' : 'wave_qr_url');
+  if (url) return url;
+  const num = isK ? kpayNumber() : waveNumber();
+  if (num !== DEFAULT_PAY_NUMBER) return '';
+  return 'photos/' + (isK ? 'kpay-qr.png' : 'wavepay-qr.png');
+}
 const accountName = () => S('account_name') || 'Linn Htoo Naing';
 const shopName = () => S('shop_name') || 'Zuu Online Shop';
 
@@ -281,8 +292,9 @@ function goCustomer() {
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
-  // Supabase library (CDN) load မရရင် ရှင်းရှင်း ပြမယ်
-  if (typeof sb === 'undefined' || typeof loadProducts !== 'function') {
+  window.__zuuBooted = true;
+  // Supabase library (CDN) load မရရင် ရှင်းရှင်း ပြမယ် (spinner ကပ်မနေအောင်)
+  if (!window.supabase || typeof sb === 'undefined' || !sb || typeof loadProducts !== 'function') {
     DATA_ERROR = 'အင်တာနက် ချိတ်ပြီး ပြန်ဖွင့်ပေးပါ။';
     route = 'customer';
     render();
@@ -340,7 +352,7 @@ function readCache() {
 
 async function loadData(silent) {
   try {
-    const [p, t, s] = await Promise.all([loadProducts(), loadTownships(), loadSettings()]);
+    const [p, t, s] = await withTimeout(Promise.all([loadProducts(), loadTownships(), loadSettings()]), 15000);
     PRODUCTS = p; TOWNSHIPS = t; SETTINGS = s;
     if (!PRODUCTS.length && !TOWNSHIPS.length) {
       DATA_ERROR = silent ? '' :
@@ -366,6 +378,7 @@ function applyTheme() {
 }
 
 function render() {
+  window.__zuuReady = true;
   if (route === 'admin' && !adminUser) route = 'customer';
   applyTheme();
   document.body.classList.toggle('admin-mode', route === 'admin');
@@ -925,9 +938,11 @@ function renderPaymentStep() {
     '<div class="pay-card2 pay-qr-card">' +
       '<div class="pay-card-head"><b>QR Scan ဖတ်၍ ပေးချေရန်</b>' +
       '<span class="pay-verified">▦ အတည်ပြုပြီး QR</span></div>' +
-      '<img class="pay-qr" src="photos/' + (isK ? 'kpay-qr.png' : 'wavepay-qr.png') + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
-      '<div>' + (isK ? 'KPay' : 'WavePay') + ' ဖြင့် Scan ဖတ်ပါ</div>' +
-      '<div class="pay-qr-note">✅ ဒီ QR က ဒီ Order အတွက်ပဲ သုံးလို့ရပါတယ်။</div>' +
+      (payQrSrc(isK)
+        ? '<img class="pay-qr" src="' + esc(payQrSrc(isK)) + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
+          '<div>' + (isK ? 'KPay' : 'WavePay') + ' ဖြင့် Scan ဖတ်ပါ</div>' +
+          '<div class="pay-qr-note">✅ ဒီ QR က ဒီ Order အတွက်ပဲ သုံးလို့ရပါတယ်။</div>'
+        : '<div class="alert warn">QR ပုံ အသစ် မထည့်ရသေးပါ — အပေါ်က ဖုန်းနံပါတ်နဲ့ပဲ လွှဲပေးပါ။</div>') +
     '</div>' +
     '<div class="pay-card2">' +
       '<div class="pay-card-head"><b>ပြေစာပုံ တင်ရန်</b>' +
@@ -950,7 +965,7 @@ function renderPaymentStep() {
       renderPaymentStep();
       validateCheckout();
     }));
-  $('#payCopy').addEventListener('click', () => copyText(num, 'နံပါတ် ကူးယူပြီးပါပြီ'));
+  $('#payCopy').addEventListener('click', () => copyText(isK ? kpayNumber() : waveNumber(), 'နံပါတ် ကူးယူပြီးပါပြီ'));
   $('#receiptInput').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -983,8 +998,11 @@ async function refreshCheckoutSettings() {
       if (c) { c.settings = s; localStorage.setItem(CACHE_KEY, JSON.stringify(c)); }
     } catch (e) {}
     if (changed && route === 'customer' && step === 3) {
-      refreshTotals();        // KPay/Wave နံပါတ် + လွှဲရမယ့်ငွေ အသစ် ပြမယ်
-      syncTransferAmount();   // customer ကိုယ်တိုင် ပြင်မထားရင် ပမာဏ အသစ်ဖြည့်
+      refreshTotals();        // လွှဲရမယ့်ငွေ အသစ် ပြမယ်
+      // Payment မျက်နှာမှာ ရှိနေရင် နံပါတ်/QR/Copy အသစ်နဲ့ ပြန်ဆွဲ
+      // (ပြေစာပုံ ရွေးထားတာက co ထဲမှာ သိမ်းထားလို့ မပျောက်ဘူး)
+      if (coStep === 3) renderPaymentStep();
+      syncTransferAmount();   // ပမာဏ အသစ်ဖြည့်
       validateCheckout();
     }
   } catch (e) {
@@ -1412,25 +1430,65 @@ function canvasPngBlobSync(c) {
   return { blob: new Blob([bytes], { type: 'image/png' }), dataUrl };
 }
 
+/* Print တကယ် ထုတ်ပြီးမှ printed မှတ်ဖို့ အတည်ပြုခိုင်းတယ် —
+   Share ရွေးရုံ / print dialog Cancel နှိပ်ရုံနဲ့ ငွေစာရင်း မဝင်အောင်။
+   ထုတ်ပြီးသား (printed) အော်ဒါဆို မမေးဘူး။ */
+function confirmPrintedModal(o, msg) {
+  if (o.printed) return Promise.resolve(true);
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (done) return; done = true; closeModal(); resolve(v); };
+    openModal('<button class="modal-close" id="mClose">✕</button><h3>🖨️ Print ထုတ်ပြီးပြီလား?</h3>' +
+      '<p class="muted">' + esc(msg) + '</p>' +
+      '<p class="muted small mt">“ထုတ်ပြီးပြီ” နှိပ်မှ ငွေစာရင်းထဲ ဝင်မယ်။ Cancel နှိပ်တာ / မထုတ်ရသေးရင် မဝင်ဘူး။</p>' +
+      '<div class="btn-row mt">' +
+        '<button class="btn" id="mPrintedYes">✅ ထုတ်ပြီးပြီ</button>' +
+        '<button class="btn btn-outline" id="mPrintedNo">မထုတ်ရသေးဘူး</button>' +
+      '</div>');
+    $('#mClose').addEventListener('click', () => finish(false));
+    $('#mPrintedYes').addEventListener('click', () => finish(true));
+    $('#mPrintedNo').addEventListener('click', () => finish(false));
+    $('#modalOverlay').addEventListener('click', e => {
+      if (e.target.id === 'modalOverlay') finish(false);
+    });
+  });
+}
+
 /* Share/print မရတဲ့ browser (Telegram/Facebook in-app browser စသည်) အတွက်
    ဘောင်ချာပုံကို modal နဲ့ ပြပေးတယ် — ပုံကို ဖိပြီး သိမ်း / PNG သိမ်း ပြီး
-   printer app ထဲက ထုတ်လို့ရတယ်။ တိတ်တိတ်လေး ဘာမှ မဖြစ်တာ မဖြစ်အောင်။ */
+   printer app ထဲက ထုတ်လို့ရတယ်။ တိတ်တိတ်လေး ဘာမှ မဖြစ်တာ မဖြစ်အောင်။
+   Promise ပြန်တယ်: တကယ် ထုတ်ပြီးလို့ အတည်ပြုမှ true (printed မှတ်ဖို့)၊
+   modal ပိတ်တာ / Cancel ဆို false။ */
 function showVoucherImageModal(o, items) {
   const c = drawVoucherCanvas(o, items, 1152, true);
   const dataUrl = c.toDataURL('image/png');
-  openModal('<button class="modal-close" id="mClose">✕</button><h3>🖨️ ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
-    '<div class="alert warn">ဒီ browser ထဲက တိုက်ရိုက် print ထုတ်လို့ မရပါ။<br>' +
-    'အောက်က ပုံကို <b>ဖိပြီး သိမ်း</b>ပြီး Easy Thermal Print app ထဲက ထုတ်ပါ၊ ' +
-    'ဒါမှမဟုတ် <b>Chrome / Zuu app</b> နဲ့ ဖွင့်ပြီး print ထုတ်ပါ။</div>' +
-    '<img src="' + dataUrl + '" alt="ဘောင်ချာ" style="width:100%;border:1px solid #ddd;border-radius:8px;margin-top:10px">' +
-    '<div class="btn-row mt">' +
-      '<button class="btn" id="mSavePng">⬇️ PNG သိမ်းမယ်</button>' +
-      '<button class="btn btn-outline" id="mWinPrint">Browser print</button>' +
-    '</div>');
-  $('#mClose').addEventListener('click', closeModal);
-  $('#mSavePng').addEventListener('click', () => downloadVoucherPNG(o, items));
-  $('#mWinPrint').addEventListener('click', () => printVoucher(o, items));
-  return false; // တကယ် မထုတ်ရသေးလို့ printed မမှတ်ဘူး
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (done) return; done = true; closeModal(); resolve(v); };
+    openModal('<button class="modal-close" id="mClose">✕</button><h3>🖨️ ဘောင်ချာ — ' + esc(o.order_no) + '</h3>' +
+      '<div class="alert warn">ဒီ browser ထဲက တိုက်ရိုက် print ထုတ်လို့ မရပါ။<br>' +
+      'အောက်က ပုံကို <b>ဖိပြီး သိမ်း</b>ပြီး Easy Thermal Print app ထဲက ထုတ်ပါ၊ ' +
+      'ဒါမှမဟုတ် <b>Chrome / Zuu app</b> နဲ့ ဖွင့်ပြီး print ထုတ်ပါ။</div>' +
+      '<img src="' + dataUrl + '" alt="ဘောင်ချာ" style="width:100%;border:1px solid #ddd;border-radius:8px;margin-top:10px">' +
+      '<div class="btn-row mt">' +
+        '<button class="btn" id="mSavePng">⬇️ PNG သိမ်းမယ်</button>' +
+        '<button class="btn btn-outline" id="mWinPrint">Browser print</button>' +
+      '</div>' +
+      (o.printed ? '' :
+        '<button class="btn mt" id="mPrintedYes" style="width:100%">✅ Print ထုတ်ပြီးပြီ — ငွေစာရင်း ထည့်မယ်</button>' +
+        '<p class="muted small mt">တကယ် ထုတ်ပြီးမှ နှိပ်ပါ။ Print dialog မှာ Cancel နှိပ်ရင် ဒီခလုတ် မနှိပ်ပါနဲ့ — ငွေစာရင်း မဝင်အောင်ပါ။</p>'));
+    $('#mClose').addEventListener('click', () => finish(false));
+    $('#modalOverlay').addEventListener('click', e => {
+      if (e.target.id === 'modalOverlay') finish(false);
+    });
+    $('#mSavePng').addEventListener('click', () => downloadVoucherPNG(o, items));
+    $('#mWinPrint').addEventListener('click', () => {
+      printVoucher(o, items);
+      toast('တကယ် ထုတ်ပြီးရင် “Print ထုတ်ပြီးပြီ” နှိပ်ပါ — Cancel ဆို မနှိပ်ပါနဲ့');
+    });
+    const yes = $('#mPrintedYes');
+    if (yes) yes.addEventListener('click', () => finish(true));
+  });
 }
 
 async function shareVoucherPNG(o, items) {
@@ -1442,8 +1500,9 @@ async function shareVoucherPNG(o, items) {
   }
   try {
     await navigator.share({ files: [file], title: 'Zuu Online Shop — ' + o.order_no });
-    toast('Printer app ကို ပို့ပြီးပါပြီ — app ထဲမှာ Print နှိပ်ပါ');
-    return true;
+    // App ရွေးရုံနဲ့ printed မမှတ်ဘူး — app ထဲမှာ တကယ် ထုတ်ပြီးမှ အတည်ပြု
+    return await confirmPrintedModal(o,
+      'Printer app ကို ပို့ပြီးပါပြီ။ App ထဲမှာ Print တကယ် ထုတ်ပြီးပြီလား?');
   } catch (e) {
     if (e && e.name === 'AbortError') return false; // သုံးစွဲသူက share ပိတ်လိုက်
     return showVoucherImageModal(o, items);
@@ -1589,6 +1648,28 @@ async function printVoucherSmart(o, items) {
   /* Share မရရင် window.print() က in-app browser မှာ ဘာမှ မဖြစ်ဘဲ
      တိတ်တိတ်လေး ပျောက်သွားတယ် — ဘောင်ချာပုံ modal ပြပေးမယ်။ */
   return showVoucherImageModal(o, items);
+}
+
+/* Printed မှတ်တာ fail ရင် တိတ်တိတ်လေး မပျောက်အောင် သတိပေးပြီး
+   ပြန်မှတ်ခိုင်းတယ် (print ထပ်မထုတ်ဘဲ မှတ်တာပဲ ပြန်စမ်းတယ်)။
+   မမှတ်ရသေးရင် o.printed မပြောင်းဘူး — ငွေစာရင်း မဝင်သေးကြောင်း ရှင်းပြတယ်။ */
+async function markPrintedOrAlert(o) {
+  while (true) {
+    try {
+      await markOrderPrinted(o.id);
+      o.printed = true;
+      o.printed_at = new Date().toISOString();
+      return true;
+    } catch (e) {
+      console.error('markOrderPrinted failed', e);
+      const retry = confirm('⚠️ Print ထုတ်ပြီးပေမယ့် ငွေစာရင်းထဲ မှတ်လို့ မရပါ။\n' +
+        'အင်တာနက် စစ်ပြီး ပြန်မှတ်မလား? (Print ထပ်မထုတ်ပါဘူး)');
+      if (!retry) {
+        alert('ငွေစာရင်းထဲ မဝင်သေးပါ — အင်တာနက် ရရင် print ခလုတ်နဲ့ ပြန်ကြိုးစားပေးပါ။');
+        return false;
+      }
+    }
+  }
 }
 
 /* ============================================================
@@ -1922,7 +2003,7 @@ function bindOrderAction(btn) {
       } else if (act === 'reprint') {
         const ok = await printVoucherSmart(o, o.order_items || []);
         if (ok && !o.printed) {
-          try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+          await markPrintedOrAlert(o);   // fail ရင် သတိပေး + ပြန်မှတ်ခိုင်း
           renderAdminDashboard();   // print ထုတ်ပြီး ဘက် ရွှေ့သွားမယ်
         } else {
           btn.disabled = false; btn.textContent = origText;
@@ -1957,7 +2038,7 @@ async function openAdminVoucher(o, scrollReceipt) {
     try {
       const ok = await printVoucherSmart(o, items);
       if (ok && !o.printed) {
-        try { await markOrderPrinted(o.id); o.printed = true; o.printed_at = new Date().toISOString(); } catch (e) {}
+        await markPrintedOrAlert(o);   // fail ရင် သတိပေး + ပြန်မှတ်ခိုင်း
         if (route === 'admin') renderAdminDashboard();   // modal နောက်က စာရင်း update
       }
     } finally {
@@ -2468,6 +2549,8 @@ function renderAdminSettings() {
       '<div class="field"><label>လက်ခံသူ အမည်</label><input id="stAcc" value="' + esc(accountName()) + '"></div>' +
       '<div class="field"><label>KPay နံပါတ်</label><input id="stKpay" value="' + esc(kpayNumber()) + '"></div>' +
       '<div class="field"><label>WavePay နံပါတ်</label><input id="stWave" value="' + esc(waveNumber()) + '"></div>' +
+      '<div class="field"><label>KPay QR ပုံ link (နံပါတ်ပြောင်းရင် QR အသစ် link ထည့်ပါ)</label><input id="stKpayQr" value="' + esc(S('kpay_qr_url') || '') + '" placeholder="https://…"></div>' +
+      '<div class="field"><label>WavePay QR ပုံ link (နံပါတ်ပြောင်းရင် QR အသစ် link ထည့်ပါ)</label><input id="stWaveQr" value="' + esc(S('wave_qr_url') || '') + '" placeholder="https://…"></div>' +
       '<div class="field"><label>စရံ ပမာဏ (ကျပ်)</label><input id="stDep" type="number" value="' + depositAmount() + '"></div>' +
       '<div class="field"><label>ကားဂိတ်ခ (ကျပ်)</label><input id="stGate" type="number" value="' + gateFee() + '"></div>' +
       '<div class="field"><label>ဆိုင်ဖုန်း</label><input id="stPhone" value="' + esc(S('shop_phone') || '09690951338') + '"></div>' +
@@ -2514,6 +2597,8 @@ function renderAdminSettings() {
         account_name: $('#stAcc').value.trim(),
         kpay_number: $('#stKpay').value.trim(),
         wave_number: $('#stWave').value.trim(),
+        kpay_qr_url: $('#stKpayQr').value.trim(),
+        wave_qr_url: $('#stWaveQr').value.trim(),
         deposit_amount: $('#stDep').value.trim(),
         bus_gate_fee: $('#stGate').value.trim(),
         shop_phone: $('#stPhone').value.trim()
