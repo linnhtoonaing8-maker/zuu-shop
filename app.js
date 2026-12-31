@@ -71,6 +71,9 @@ let dayCloseDate = '';    // နေ့ပိတ်စာရင်း ရက်�
 let dayCloseDone = {};    // နေ့ပိတ် ✓ မှတ်ထားတာ (date|product_name -> bool)
 let orderTab = 'new';   // Admin အော်ဒါ: 'new' အသစ် | 'confirmed' အတည်ပြု | 'payfail' ငွေမဝင်
 let adminOrders = [];
+let auditLogs = [];        // Admin မှတ်တမ်း [{order_no, action, actor_email, detail, created_at}]
+let auditLoadError = false;
+let adminPollTimer = null;
 let blockedPhones = [];      // ပိတ်ထားတဲ့ ဖုန်းနံပါတ်တွေ [{phone, created_at}]
 let blockedLoadError = false; // SQL မ� run ရသေးရင် true
 let adminProducts = [];
@@ -1879,6 +1882,8 @@ async function markPrintedOrAlert(o) {
       await markOrderPrinted(o.id);
       o.printed = true;
       o.printed_at = new Date().toISOString();
+      logAdminAction(o, 'print');
+      toast('🖨️ Print ထုတ်ပြီး — ဒီနေ့စာရင်းထဲ ဝင်ပြီ ✅');
       return true;
     } catch (e) {
       console.error('markOrderPrinted failed', e);
@@ -2028,6 +2033,7 @@ async function ensureAdminData(force) {
   adminLoading = true; adminLoadError = '';
   if (route === 'admin') renderAdmin();
   const ok = await refreshAdminData();
+  if (ok) startAdminPoll();
   adminLoading = false;
   if (!ok && !adminDataLoaded) adminLoadError = 'အင်တာနက် ချိတ်ဆက်မှု စစ်ပြီး ပြန်ကြိုးစားပေးပါ။';
   if (route === 'admin') renderAdmin();
@@ -2040,6 +2046,8 @@ async function refreshAdminData() {
     adminOrders = o; adminProducts = p; SETTINGS = s;
     try { blockedPhones = await loadBlockedPhones(); blockedLoadError = false; }
     catch (e) { blockedPhones = []; blockedLoadError = true; }
+    try { auditLogs = await loadAuditLog(); auditLoadError = false; }
+    catch (e) { auditLogs = []; auditLoadError = true; }
     adminDataLoaded = true; adminLoadError = '';
     return true;
   } catch (e) {
@@ -2047,6 +2055,25 @@ async function refreshAdminData() {
     if (adminDataLoaded) toast('Admin data အသစ် ဖတ်လို့ မရပါ — အင်တာနက် စစ်ပေးပါ');
     return false;
   }
+}
+
+/* အော်ဒါအသစ် auto ပေါ် — Admin ဖွင့်ထားရင် ၃၀ စက္ကန့်တိုင်း အသစ်ဖတ်။
+   Modal ဖွင့်ထားချိန် / စာရိုက်နေချိန် render မလုပ်ဘူး (လုပ်နေတာ မပျက်အောင်)။ */
+function startAdminPoll() {
+  if (adminPollTimer) return;
+  adminPollTimer = setInterval(async () => {
+    if (!adminUser || route !== 'admin' || document.hidden || adminLoading === true) return;
+    const beforeIds = new Set(adminOrders.map(o => o.id));
+    const beforePending = adminOrders.filter(o => o.status === 'pending').length;
+    const ok = await refreshAdminData();
+    if (!ok || route !== 'admin') return;
+    const fresh = adminOrders.filter(o => !beforeIds.has(o.id));
+    const modalOpen = !!document.querySelector('#modalRoot .modal-overlay');
+    const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);
+    if (fresh.length) toast('🆕 အော်ဒါအသစ် ' + fresh.length + ' ခု ဝင်လာပြီ');
+    else if (adminOrders.filter(o => o.status === 'pending').length > beforePending) toast('🆕 အော်ဒါအသစ် ရှိတယ်');
+    if (!modalOpen && !typing) renderAdminDashboard();
+  }, 30000);
 }
 
 function renderAdminDashboard() {
@@ -2077,6 +2104,7 @@ function renderAdminDashboard() {
       '<button class="admin-tab' + (adminTab === 'orders' ? ' active' : '') + '" data-tab="orders">Order များ</button>' +
       '<button class="admin-tab' + (adminTab === 'products' ? ' active' : '') + '" data-tab="products">ပစ္စည်း</button>' +
       '<button class="admin-tab' + (adminTab === 'report' ? ' active' : '') + '" data-tab="report">📋 စာရင်း</button>' +
+      '<button class="admin-tab' + (adminTab === 'audit' ? ' active' : '') + '" data-tab="audit">🧾 မှတ်တမ်း</button>' +
       '<button class="admin-tab' + (adminTab === 'settings' ? ' active' : '') + '" data-tab="settings">ဆက်တင်</button>' +
     '</div>' +
     '<div id="adminTabBody"></div>' +
@@ -2099,7 +2127,28 @@ function renderAdminDashboard() {
   if (adminTab === 'orders') renderAdminOrders();
   else if (adminTab === 'products') renderAdminProducts();
   else if (adminTab === 'report') renderAdminReport();
+  else if (adminTab === 'audit') renderAdminAudit();
   else renderAdminSettings();
+}
+
+/* ---------- Admin: မှတ်တမ်း ---------- */
+const AUDIT_LABELS = { confirm:'✅ အတည်ပြု', cancel:'❌ ပယ်ဖျက်', payfail:'❌ ငွေမဝင်',
+  advance:'➡️ အခြေအနေပြောင်း', print:'🖨️ print ထုတ်', delete:'🗑️ ဖျက်', block:'🚫 ဖုန်းပိတ်' };
+function auditForOrder(o) { return auditLogs.filter(l => l.order_no === o.order_no); }
+function renderAdminAudit() {
+  const body = $('#adminTabBody');
+  if (auditLoadError) {
+    body.innerHTML = '<div class="card"><div class="section-title">🧾 မှတ်တမ်း</div>' +
+      '<p class="muted small">မှတ်တမ်း မပေါ်သေးပါ — Supabase မှာ <b>add-admin-audit-log-2026-12-31.sql</b> run ပေးပါ။ Run ပြီးရင် အတည်ပြု/ပယ်/ငွေမဝင်/print/ဖျက် တိုင်း ဒီမှာ မှတ်သွားမယ်။</p></div>';
+    return;
+  }
+  body.innerHTML = '<div class="card"><div class="section-title">🧾 Admin မှတ်တမ်း</div>' +
+    (auditLogs.length ? auditLogs.map(l =>
+      '<div class="oc-line" style="border-bottom:1px solid var(--border,#eee);padding:7px 0">' +
+      '<b>' + esc(l.order_no || '-') + '</b> ' + esc(AUDIT_LABELS[l.action] || l.action) +
+      (l.detail ? ' — ' + esc(l.detail) : '') +
+      '<div class="muted small">' + esc(l.actor_email || '') + ' • ' + fmtDate(l.created_at) + '</div></div>'
+    ).join('') : '<div class="muted">မှတ်တမ်း မရှိသေးပါ</div>') + '</div>';
 }
 
 /* ---------- Admin: Orders ---------- */
@@ -2156,6 +2205,11 @@ function orderCardHTML(o) {
       ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
       : (o.transfer_type ? '' : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
     adminReceiptCheckHTML(o) +
+    (auditForOrder(o).length
+      ? '<div class="oc-line"><b>🧾 မှတ်တမ်း:</b>' + auditForOrder(o).slice(0, 8).map(l =>
+          '<div class="muted small">' + esc(AUDIT_LABELS[l.action] || l.action) + ' • ' +
+          esc(l.actor_email || '') + ' • ' + fmtDate(l.created_at) + '</div>').join('') + '</div>'
+      : '') +
     '</details>' +
     '<div class="oc-actions">' +
       (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✅ အတည်ပြုမယ်</button>' : '') +
@@ -2166,6 +2220,7 @@ function orderCardHTML(o) {
       (o.printed ? '<button class="btn btn-ghost btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ပြန်ထုတ်</button>'
         : (['confirmed', 'preparing', 'delivered'].includes(o.status) ? '<button class="btn btn-sm" data-act="reprint" data-id="' + o.id + '">🖨️ print ထုတ်မယ်</button>' : '')) +
       (o.status !== 'cancelled' && o.status !== 'delivered' ? '<button class="btn btn-ghost btn-sm" data-act="cancel" data-id="' + o.id + '">ပယ်ဖျက်မယ်</button>' : '') +
+      '<button class="btn btn-ghost btn-sm" data-act="delete" data-id="' + o.id + '">🗑️ ဖျက်မယ်</button>' +
       (['pending', 'payment_failed', 'cancelled'].includes(o.status)
         ? (blocked
           ? '<button class="btn btn-block btn-sm" disabled>🚫 ပိတ်ထားပြီးသား</button>'
@@ -2181,7 +2236,7 @@ function bindOrderAction(btn) {
     const o = adminOrders.find(x => x.id === id);
     if (!o || btn.disabled) return;
     // ထပ်ခါ နှိပ်မိတာ ကာကွယ်ရန် — server ကို သွားတဲ့ လုပ်ဆောင်ချက် (confirm/advance/reprint) တွေမှာ နှိပ်တာနဲ့ ခလုတ် ပိတ်မယ်
-    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel' || act === 'payfail' || act === 'block');
+    const guarded = (act === 'confirm' || act === 'advance' || act === 'reprint' || act === 'cancel' || act === 'payfail' || act === 'block' || act === 'delete');
     const origText = btn.textContent;
     if (guarded) { btn.disabled = true; btn.textContent = 'လုပ်နေပါတယ်…'; }
     try {
@@ -2190,6 +2245,7 @@ function bindOrderAction(btn) {
         // Print မထုတ်ဘဲ modal ပိတ်ရင် order က အော်ဒါအသစ် ဘက်မှာပဲ ကျန်မယ်။
         await updateOrderStatus(id, 'confirmed');
         o.status = 'confirmed';
+        logAdminAction(o, 'confirm');
         refreshAdminData();  // stock လျော့သွားတာ နောက်ကွယ်မှာ အသစ်ဖတ်
         orderTab = 'confirmed';   // အတည်ပြု tab ရောက် (ငွေစာရင်းက print ထုတ်မှ ဝင်)
         openAdminVoucher(o);
@@ -2198,12 +2254,14 @@ function bindOrderAction(btn) {
         const next = o.status === 'confirmed' ? 'preparing' : 'delivered';
         await updateOrderStatus(id, next);
         o.status = next;
+        logAdminAction(o, 'advance', STATUS_LABELS[next]);
         renderAdminDashboard();
         toast('အခြေအနေ ပြောင်းပြီးပါပြီ — ' + STATUS_LABELS[next]);
       } else if (act === 'payfail') {
         if (!confirm('ငွေမဝင်သေးဘူးလို့ မှတ်မလား? (' + o.order_no + ') Customer က order စစ်ရင် ငွေမရောက်သေးကြောင်း မြင်ရမယ်။')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'payment_failed');
         o.status = 'payment_failed';
+        logAdminAction(o, 'payfail');
         refreshAdminData();  // stock ပြန်တိုးရင် အသစ်ဖတ်
         orderTab = 'payfail';   // ငွေမဝင် tab ရောက်
         renderAdminDashboard();
@@ -2211,6 +2269,7 @@ function bindOrderAction(btn) {
       } else if (act === 'block') {
         if (!confirm('ဒီဖုန်းနံပါတ် ' + o.customer_phone + ' ကို ပိတ်မလား? ဒီနံပါတ်နဲ့ order ထပ်တင်လို့ မရတော့ဘူး။')) { btn.disabled = false; btn.textContent = origText; return; }
         await blockPhone(o.customer_phone);
+        logAdminAction(o, 'block', o.customer_phone);
         blockedPhones.unshift({ phone: normPhoneMM(o.customer_phone), created_at: new Date().toISOString() });
         blockedLoadError = false;
         renderAdminDashboard();
@@ -2219,9 +2278,19 @@ function bindOrderAction(btn) {
         if (!confirm('ဒီအော်ဒါကို ပယ်ဖျက်မလား? (' + o.order_no + ')')) { btn.disabled = false; btn.textContent = origText; return; }
         await updateOrderStatus(id, 'cancelled');
         o.status = 'cancelled';
+        logAdminAction(o, 'cancel');
         refreshAdminData();  // stock ပြန်တိုးသွားတာ အသစ်ဖတ်
         orderTab = 'payfail';
         renderAdminDashboard();
+      } else if (act === 'delete') {
+        if (!confirm('🗑️ ဒီအော်ဒါ/စာရင်းကို အပြီးဖျက်မလား? (' + o.order_no + ' — ' + fmt(o.total) + ' ကျပ်)\nဖျက်ပြီးရင် ပြန်မရပါ။ မှတ်တမ်းထဲမှာတော့ ကျန်ခဲ့မယ်။')) { btn.disabled = false; btn.textContent = origText; return; }
+        if (!confirm('တကယ် ဖျက်မှာ သေချာလား? ' + o.order_no)) { btn.disabled = false; btn.textContent = origText; return; }
+        await logAdminAction(o, 'delete', fmt(o.total) + ' ကျပ် • ' + (STATUS_LABELS[o.status] || o.status));
+        await deleteOrder(id);
+        adminOrders = adminOrders.filter(x => x.id !== id);
+        refreshAdminData();
+        renderAdminDashboard();
+        toast('🗑️ ' + o.order_no + ' ဖျက်ပြီးပါပြီ');
       } else if (act === 'voucher') {
         openAdminVoucher(o);
       } else if (act === 'reprint') {
@@ -2350,7 +2419,12 @@ function salesStats(orders, period, nowMs) {
     const t = new Date(o.created_at).getTime();
     return t >= start && t < end && o.status !== 'cancelled' && o.status !== 'payment_failed';
   });
-  const sale = inPeriod.filter(isMoneyOrder);
+  // ငွေစာရင်းက print ထုတ်တဲ့နေ့နဲ့ တွက် (Htoo 2026-12-31) — မနေ့ကမှာပြီး
+  // ဒီနေ့ အတည်ပြု+print ထုတ်ရင် ဒီနေ့စာရင်းထဲ ဝင်ပေါ်ရမယ်
+  const sale = orders.filter(o => {
+    const t = new Date(o.printed_at || o.created_at).getTime();
+    return t >= start && t < end && isMoneyOrder(o);
+  });
   const pending = inPeriod.filter(o => o.status === 'pending' || o.status === 'payment_failed');
   const sum = (list, f) => list.reduce((acc, o) => acc + (o[f] || 0), 0);
   const map = {};

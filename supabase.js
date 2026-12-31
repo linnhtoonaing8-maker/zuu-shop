@@ -249,8 +249,35 @@ async function markOrderPrinted(orderId) {
 }
 
 async function deleteOrder(orderId) {
+  // order_items အရင် ဖျက် (FK cascade မရှိရင်လည်း ရအောင်)
+  const r1 = await sb.from('order_items').delete().eq('order_id', orderId);
+  if (r1.error) throw r1.error;
   const { error } = await sb.from('orders').delete().eq('id', orderId);
   if (error) throw error;
+}
+
+/* ---------------- Admin မှတ်တမ်း (audit log) ----------------
+   ဘယ်သူ အတည်ပြု/ပယ်/ငွေမဝင်/print/ဖျက် + အချိန်။
+   SQL (add-admin-audit-log-2026-12-31.sql) မ� run ရသေးရင် တိတ်တိတ်လေး
+   ကျော်သွားတယ် — ဆိုင်/Admin မပျက်ဘူး။ */
+async function logAdminAction(order, action, detail) {
+  try {
+    const { data } = await sb.auth.getSession();
+    const email = data?.session?.user?.email || ADMIN_EMAIL;
+    const { error } = await sb.from('order_audit_log').insert({
+      order_id: order?.id || null,
+      order_no: order?.order_no || '',
+      action, actor_email: email, detail: detail || ''
+    });
+    if (error) throw error;
+    return true;
+  } catch (e) { console.warn('audit log failed (SQL run ရသေးလား စစ်ပါ)', e); return false; }
+}
+async function loadAuditLog() {
+  const { data, error } = await sb.from('order_audit_log')
+    .select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) throw error;
+  return data || [];
 }
 
 /* ---------------- Admin: ပစ္စည်းများ ---------------- */
