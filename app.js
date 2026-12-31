@@ -78,7 +78,9 @@ let adminDataLoaded = false;  // Admin data ဖတ်ပြီးပြီလာ
 let adminLoading = false;
 let adminChecked = false;   // session စစ်ပြီးပြီလား
 let adminLoadError = '';
-let checkoutSettingsBusy = false; // checkout settings အသစ်ဖတ်နေဆဲ ထပ်မဖတ်အောင်
+let checkoutSettingsBusy = false; // checkout data အသစ်ဖတ်နေဆဲ ထပ်မဖတ်အောင်
+let lastCheckoutRefresh = 0;      // checkout data နောက်ဆုံးဖတ်ချိန်
+let placeBusy = false;            // Order submit lock (၂ ခါ နှိပ်မိရင် တစ်ခုတည်း)
 let trackResult = null;
 let trackError = '';
 let detailsOpen = {};     // productId -> bool
@@ -893,7 +895,7 @@ function renderCheckout() {
   const t0 = TOWNSHIPS.find(x => x.name === co.township);
   if (t0 && t0.note) $('#townNote').textContent = '🕐 ' + t0.note;
   validateCheckout();
-  refreshCheckoutSettings();
+  refreshCheckoutData(false);
 }
 
 
@@ -985,32 +987,48 @@ function renderPaymentStep() {
   });
 }
 
-/* Checkout ရောက်ရင် settings (KPay/Wave နံပါတ်၊ စရံ၊ ကားဂိတ်ခ) အသစ်
-   ပြန်ဖတ်ပြီး ပြမယ် — 24h cache ထဲက နံပါတ်ဟောင်းနဲ့ လွှဲမိတာ ကာကွယ်ဖို့။
-   Network မရရင် cache အတိုင်းပဲ ဆက်သုံးမယ် (form မပျက်အောင် re-render မလုပ်ဘူး)။ */
-async function refreshCheckoutSettings() {
-  if (checkoutSettingsBusy) return;
+/* Checkout ဝင်တိုင်း products/townships/settings အသစ် ပြန်ဖတ် —
+   cache ဟောင်းထဲက ဈေး/stock/ပို့ခ/promo/နံပါတ်ဟောင်းနဲ့ ငွေလွှဲမိတာ ကာကွယ်ဖို့။
+   ပြောင်းနေရင် သတိပေးပြီး အသစ်နဲ့ ပြန်ပြမယ် (form ဖြည့်ထားတာ co ထဲမှာ မပျောက်ဘူး)။
+   Network မရရင် cache အတိုင်းပဲ ဆက်သုံးမယ်။ */
+function checkoutSnapshot() {
+  return JSON.stringify({
+    items: Object.keys(cart).sort().map(id => {
+      const pr = PRODUCTS.find(x => x.id === id);
+      return pr ? [id, effPrice(pr), pr.in_stock !== false, pr.active !== false] : [id, null];
+    }),
+    fee: townshipFee(), deposit: depositAmount(), gate: gateFee(),
+    kpay: kpayNumber(), wave: waveNumber(), promo: promoActive()
+  });
+}
+async function refreshCheckoutData(force) {
+  if (checkoutSettingsBusy) {
+    if (!force) return false;
+    // တင်ခါနီး စစ်တာဆို ဖတ်နေဆဲ ပြီးအောင် စောင့်ပြီး အသစ် ထပ်ဖတ်
+    for (let i = 0; i < 50 && checkoutSettingsBusy; i++)
+      await new Promise(r => setTimeout(r, 200));
+    if (checkoutSettingsBusy) return false;
+  }
+  if (!force && Date.now() - lastCheckoutRefresh < 15000) return false;
   checkoutSettingsBusy = true;
+  const before = checkoutSnapshot();
   try {
-    const s = await withTimeout(loadSettings(), 8000);
-    if (!s || !Object.keys(s).length) return;
-    const changed = JSON.stringify(s) !== JSON.stringify(SETTINGS);
-    SETTINGS = s;
-    // cache ထဲ settings ပဲ အသစ်ထည့် (products/townships သက်တမ်း မတိုးဘူး)
-    try {
-      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (c) { c.settings = s; localStorage.setItem(CACHE_KEY, JSON.stringify(c)); }
-    } catch (e) {}
+    const [pr, tw, st] = await withTimeout(
+      Promise.all([loadProducts(), loadTownships(), loadSettings()]), 8000);
+    if (!pr.length && !tw.length) return false;
+    if (pr.length) PRODUCTS = pr;
+    if (tw.length) TOWNSHIPS = tw;
+    if (st && Object.keys(st).length) SETTINGS = st;
+    lastCheckoutRefresh = Date.now();
+    saveCache();
+    const changed = checkoutSnapshot() !== before;
     if (changed && route === 'customer' && step === 3) {
-      refreshTotals();        // လွှဲရမယ့်ငွေ အသစ် ပြမယ်
-      // Payment မျက်နှာမှာ ရှိနေရင် နံပါတ်/QR/Copy အသစ်နဲ့ ပြန်ဆွဲ
-      // (ပြေစာပုံ ရွေးထားတာက co ထဲမှာ သိမ်းထားလို့ မပျောက်ဘူး)
-      if (coStep === 3) renderPaymentStep();
-      syncTransferAmount();   // ပမာဏ အသစ်ဖြည့်
-      validateCheckout();
+      renderCheckout();
+      if (!placeBusy) toast('⚠️ ဈေး/အချက်အလက် ပြောင်းသွားလို့ အသစ် ပြထားပါတယ် — လွှဲရမယ့်ငွေ ပြန်စစ်ပေးပါ');
     }
+    return changed;
   } catch (e) {
-    // network မရရင် cache settings အတိုင်း ဆက်သုံးမယ်
+    return false; // network မရရင် cache အတိုင်း ဆက်သုံးမယ်
   } finally { checkoutSettingsBusy = false; }
 }
 
@@ -1079,7 +1097,7 @@ function validateCheckout() {
   setSectionState('secPay', 'badgePay', '၂', payDone, infoDone && !payDone, false);
   const ok = infoDone && payDone && transferDone && co.terms;
   const btn = $('#placeBtn');
-  if (btn) btn.disabled = !ok;
+  if (btn) btn.disabled = !ok || placeBusy;
   const hint = $('#placeHint');
   if (hint) {
     hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
@@ -1091,12 +1109,34 @@ function validateCheckout() {
   return ok;
 }
 
+function pendingOrderIdentity(fingerprint) {
+  try {
+    const old = JSON.parse(localStorage.getItem('zuu_pending_order') || 'null');
+    if (old && old.fingerprint === fingerprint && old.key && old.orderNo) return old;
+  } catch (e) {}
+  const key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : 'k' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+  const fresh = { key, orderNo: 'ZUU-' + String(Math.floor(100000 + Math.random() * 900000)), fingerprint };
+  try { localStorage.setItem('zuu_pending_order', JSON.stringify(fresh)); } catch (e) {}
+  return fresh;
+}
 async function placeOrder() {
+  if (placeBusy) return;               // ၂ ခါ နှိပ်မိရင် တစ်ခုတည်း
   if (!validateCheckout()) return;
+  placeBusy = true;
   const btn = $('#placeBtn');
   btn.disabled = true;
-  btn.textContent = 'တင်နေပါတယ်…';
+  btn.textContent = 'ဈေးအသစ် စစ်နေပါတယ်…';
   try {
+    // တင်ခါနီး ဈေး/stock/ပို့ခ အသစ် ပြန်စစ် — ပြောင်းနေရင် မတင်ဘဲ ပြန်စစ်ခိုင်း
+    const changed = await refreshCheckoutData(true);
+    if (changed) {
+      alert('⚠️ ဈေး/အချက်အလက် ပြောင်းသွားပါတယ် — လွှဲရမယ့်ငွေ အသစ်ကို ပြန်စစ်ပြီးမှ Order ပြန်တင်ပေးပါ');
+      return;
+    }
+    if (!validateCheckout()) return;
+    btn.disabled = true;
+    btn.textContent = 'တင်နေပါတယ်…';
     const t = totals();
     const entries = cartEntries();
     const order = {
@@ -1121,7 +1161,12 @@ async function placeOrder() {
       product_id: e.p.id, product_name: e.p.name,
       category: e.p.category, price: effPrice(e.p), qty: e.qty
     }));
-    const res = await createOrder(order, items, co.receiptFile);
+    const fingerprint = JSON.stringify({
+      cart, phone: normPhone(co.phone), method: co.method,
+      township: order.township, payNow: t.payNow, transferType: co.transferType
+    });
+    const ident = pendingOrderIdentity(fingerprint);
+    const res = await createOrder(order, items, co.receiptFile, ident);
     const orderNo = res.orderNo;
     lastOrder = { ...order, note: co.note.trim(), order_no: orderNo, status: 'pending', created_at: new Date().toISOString(), receiptFailed: !!res.receiptFailed };
     lastOrderItems = items.map(it => ({ ...it }));
@@ -1139,6 +1184,7 @@ async function placeOrder() {
       }
     }
     cart = {}; saveCart();
+    try { localStorage.removeItem('zuu_pending_order'); } catch (e) {}
     co.transferType = null; co.receiptFile = null; co.receiptPreview = ''; co.method = null; co.terms = false;
     co.note = ''; co.noteOpts = []; co.noteOpen = false;
     coStep = 1;
@@ -1146,9 +1192,11 @@ async function placeOrder() {
     toast('Order တင်ပြီးပါပြီ ✅');
   } catch (e) {
     console.error(e);
-    btn.disabled = false;
-    btn.textContent = '🛍️ Order တင်မယ်';
     alert(customerErrMsg(e, 'Order တင်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ'));
+  } finally {
+    placeBusy = false;
+    const b2 = $('#placeBtn');
+    if (b2) { b2.textContent = '🛍️ Order တင်မယ်'; validateCheckout(); }
   }
 }
 
