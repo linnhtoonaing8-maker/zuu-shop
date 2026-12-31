@@ -121,7 +121,8 @@ async function createOrder(order, items, receiptFile, ident) {
       p_bus_gate: order.bus_gate || '',
       p_items: (items || []).map(it => ({ product_id: it.product_id, qty: it.qty })),
       p_receipt_url: receiptPath,
-      p_client_key: clientKey
+      p_client_key: clientKey,
+      p_receipt_check: order.receipt_check || null
     };
     let data, error;
     try {
@@ -135,8 +136,9 @@ async function createOrder(order, items, receiptFile, ident) {
       throw new Error('အချိန်ကြာနေပါတယ် — အင်တာနက် စစ်ပြီး ထပ်ကြိုးစားပေးပါ (အော်ဒါ ထပ်မဝင်အောင် ကာကွယ်ထားပါတယ်)');
     }
     // SQL အသစ် မ� run ရသေးရင် မသိတဲ့ param တွေ ဖြုတ်ပြီး ပြန်ကြိုးစား
-    if (error && (error.code === 'PGRST202' || /p_client_key|p_receipt_url|Could not find the function/i.test(error.message || ''))) {
+    if (error && (error.code === 'PGRST202' || /p_receipt_check|p_client_key|p_receipt_url|Could not find the function/i.test(error.message || ''))) {
       const oldParams = { ...params };
+      delete oldParams.p_receipt_check;
       delete oldParams.p_client_key;
       ({ data, error } = await sb.rpc('create_order', oldParams));
       if (error && (error.code === 'PGRST202' || /p_receipt_url|Could not find the function/i.test(error.message || ''))) {

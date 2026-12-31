@@ -88,7 +88,7 @@ let detailsOpen = {};     // productId -> bool
 const co = {
   name: '', phone: '', township: '', address: '', note: '', noteOpts: [], noteOpen: false,
   method: null, terms: false, busGate: '',
-  transferType: null, receiptFile: null, receiptPreview: ''
+  transferType: null, receiptFile: null, receiptPreview: '', receiptCheck: null
 };
 
 try { cart = JSON.parse(localStorage.getItem('zuu_cart') || '{}') || {}; } catch (e) { cart = {}; }
@@ -988,7 +988,7 @@ function renderPaymentStep() {
             '<span class="muted small">JPG / PNG ပုံသာ၊ အများဆုံး 5MB</span>') +
       '</label>' +
       '<input type="file" id="receiptInput" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>' +
-      '<div class="muted small" style="margin-top:8px">တင်ပြီးရင် ငွေရောက်မရောက် စစ်ဆေးပေးပါမယ်။</div>' +
+      '<div class="muted small" style="margin-top:8px">တင်ပြီးရင် ငွေရောက်မရောက် စစ်ဆေးပေးပါမယ်။</div>' + receiptCheckHTML() +
     '</div>';
   $('#payBack').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
   $('#payBag').addEventListener('click', () => navTo(2, true));
@@ -1009,9 +1009,142 @@ function renderPaymentStep() {
     co.receiptFile = f;
     if (co.receiptPreview) URL.revokeObjectURL(co.receiptPreview);
     co.receiptPreview = URL.createObjectURL(f);
-    renderPaymentStep();
-    validateCheckout();
+    checkReceiptFile(f);
   });
+}
+
+
+/* ---------- ပြေစာပုံ OCR စစ် (Tesseract.js, client-side) ----------
+   Htoo ဆုံးဖြတ်ချက် 2026-12-31: ပြေစာပုံ ဖြစ်ရမယ် + ပမာဏ တူရမယ် (မတူရင် တား)၊
+   ကျန်တာ (ရက်စွဲ/ပုံထပ်/နာမည်/နံပါတ်) Admin မှာ သတိပြပြီး ကိုယ်တိုင် ဆုံးဖြတ်။
+   OCR engine load မရရင် ဆိုင် မပိတ်အောင် unknown အနေနဲ့ ခွင့်ပြုပြီး Admin သတိပြမယ်။ */
+let tesseractPromise = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!tesseractPromise) {
+    tesseractPromise = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('no tesseract'));
+      sc.onerror = () => { tesseractPromise = null; reject(new Error('tesseract load fail')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return tesseractPromise;
+}
+function normOcrText(t) {
+  const mm = '၀၁၂၃၄၅၆၇၈၉';
+  return String(t || '').replace(/[၀-၉]/g, d => String(mm.indexOf(d)));
+}
+function ocrAmounts(text) {
+  const out = new Set();
+  const t = normOcrText(text).replace(/(\d)[Oo](?=[\d,\.])/g, '$10').replace(/([,\.])[Oo](?=\d)/g, '$10');
+  (t.match(/\d{1,3}(?:[,\.]\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?/g) || []).forEach(m => {
+    let v = m.replace(/,/g, '');
+    // 5.000 ပုံစံ (ထောင်ဂဏန်း ခွဲတာ) ကို 5000 လို့ ယူ
+    if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, '');
+    const n = parseFloat(v);
+    if (Number.isFinite(n)) { out.add(Math.round(n)); if (n % 1 === 0) out.add(n); }
+  });
+  return out;
+}
+function evalReceiptText(text, payNow) {
+  const t = normOcrText(text);
+  const low = t.toLowerCase();
+  const kws = ['kbz','wave','pay','transfer','transaction','amount','success','successful','kyat','mmk','balance','fee','reference','receipt','e-receipt','paid','payment','account','mobile','agent','cash','deposit','withdraw'];
+  const hits = kws.filter(k => low.includes(k)).length;
+  const amounts = ocrAmounts(t);
+  const amountOk = amounts.has(payNow);
+  const isReceipt = hits >= 2 || (hits >= 1 && amountOk);
+  const warnings = [];
+  const digits = t.replace(/\D/g, '');
+  const num = (co.transferType === 'WavePay' ? waveNumber() : kpayNumber()).replace(/\D/g, '');
+  if (num && !digits.includes(num) && !digits.includes(num.slice(-4)))
+    warnings.push('နံပါတ် မတွေ့ပါ — ကိုယ်တိုင် စစ်ပါ');
+  if (!/linn\s*htoo\s*naing/i.test(t)) warnings.push('နာမည် Linn Htoo Naing မတွေ့ပါ — ကိုယ်တိုင် စစ်ပါ');
+  // ရက်စွဲ: dd/mm/yyyy, yyyy-mm-dd, dd Mon yyyy ပုံစံတွေ
+  let dateFound = null;
+  let m = t.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (m) dateFound = new Date(+m[1], +m[2] - 1, +m[3]);
+  if (!dateFound && (m = t.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/)))
+    dateFound = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (!dateFound && (m = t.match(/(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})/i))) {
+    const mon = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) / 3;
+    dateFound = new Date(+m[3], mon, +m[1]);
+  }
+  if (dateFound && !isNaN(dateFound)) {
+    const ageDays = (Date.now() - dateFound.getTime()) / 86400000;
+    if (ageDays > 2 || ageDays < -1) warnings.push('ရက်စွဲ အဟောင်း ဖြစ်နိုင်တယ် (' + dateFound.toLocaleDateString('en-GB') + ') — ကိုယ်တိုင် စစ်ပါ');
+  } else warnings.push('ရက်စွဲ ဖတ်လို့ မရပါ — ကိုယ်တိုင် စစ်ပါ');
+  return { isReceipt, amountOk, warnings, hits };
+}
+async function fileHash(f) {
+  try {
+    const buf = await f.arrayBuffer();
+    const h = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  } catch (e) { return ''; }
+}
+async function checkReceiptFile(f) {
+  const payNow = totals().payNow;
+  co.receiptCheck = { status: 'checking', text: '', warnings: [], hash: '' };
+  renderPaymentStep(); validateCheckout();
+  const hash = await fileHash(f);
+  try {
+    const T = await Promise.race([loadTesseract(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 30000))]);
+    const res = await Promise.race([T.recognize(f, 'eng'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('ocr timeout')), 90000))]);
+    const text = (res && res.data && res.data.text) || '';
+    const ev = evalReceiptText(text, payNow);
+    const warnings = ev.warnings.slice();
+    try {
+      const used = JSON.parse(localStorage.getItem('zuu_receipt_hashes') || '[]');
+      if (hash && used.includes(hash)) warnings.push('ဒီပုံ ဒီဖုန်းကနေ အရင် သုံးဖူးတယ် — ထပ်သုံးတာ ဖြစ်နိုင်တယ်');
+    } catch (e) {}
+    co.receiptCheck = {
+      status: (!ev.isReceipt || !ev.amountOk) ? 'bad' : 'ok',
+      isReceipt: ev.isReceipt, amountOk: ev.amountOk, payNow,
+      text: text.slice(0, 2000), warnings, hash
+    };
+  } catch (e) {
+    console.warn('receipt OCR failed', e);
+    co.receiptCheck = { status: 'unknown', isReceipt: null, amountOk: null, payNow,
+      text: '', warnings: ['ပုံ အလိုအလျောက် စစ်လို့ မရခဲ့ပါ — ကိုယ်တိုင် သေချာ စစ်ပါ'], hash };
+  }
+  if (co.receiptFile === f) { renderPaymentStep(); validateCheckout(); }
+}
+function receiptCheckHTML() {
+  const c = co.receiptCheck;
+  if (!co.receiptFile || !c) return '';
+  if (c.status === 'checking')
+    return '<div class="alert warn" style="margin-top:8px">🔍 ပြေစာပုံ စစ်နေပါတယ်… ခဏစောင့်ပါ</div>';
+  if (c.status === 'bad' && !c.isReceipt)
+    return '<div class="alert err" style="margin-top:8px">❌ ပြေစာပုံ မဟုတ်ပါ — ငွေလွှဲပြေစာ screenshot အစစ်ကို ပြန်တင်ပါ</div>';
+  if (c.status === 'bad')
+    return '<div class="alert err" style="margin-top:8px">❌ ပြေစာထဲက ပမာဏက လွှဲရမည့်ငွေ ' + fmt(totals().payNow) + ' ကျပ်နဲ့ မတူပါ — ပြေစာပုံ အမှန်ကို ပြန်တင်ပါ</div>';
+  if (c.status === 'unknown')
+    return '<div class="alert warn" style="margin-top:8px">⚠️ ပုံ စစ်လို့ မရခဲ့ပါ — ဆိုင်က ကိုယ်တိုင် စစ်ပေးပါမယ်</div>';
+  return '<div class="alert" style="margin-top:8px;background:var(--green-light);color:var(--green-dark)">✅ ပြေစာပုံ မှန်တယ်၊ ပမာဏ ' + fmt(totals().payNow) + ' ကျပ် တူတယ်</div>';
+}
+function receiptCheckPayload() {
+  const c = co.receiptCheck;
+  if (!c) return null;
+  return JSON.stringify({ status: c.status, isReceipt: c.isReceipt, amountOk: c.amountOk,
+    warnings: c.warnings || [], hash: c.hash || '' }).slice(0, 1000);
+}
+function adminReceiptCheckHTML(o) {
+  if (!o.receipt_check) return '';
+  let c; try { c = JSON.parse(o.receipt_check); } catch (e) { return ''; }
+  const dup = c.hash && adminOrders.some(x => x.id !== o.id && x.receipt_check &&
+    (function(){ try { return JSON.parse(x.receipt_check).hash === c.hash; } catch(e){ return false; } })());
+  const lines = [];
+  if (c.status === 'ok') lines.push('✅ ပြေစာပုံ + ပမာဏ အလိုအလျောက် စစ်ပြီး မှန်');
+  else if (c.status === 'unknown') lines.push('⚠️ ပုံ အလိုအလျောက် စစ်လို့ မရခဲ့ — ကိုယ်တိုင် သေချာ စစ်ပါ');
+  else lines.push('⚠️ ပုံ စစ်တာ သတိရှိတယ် — ကိုယ်တိုင် သေချာ စစ်ပါ');
+  (c.warnings || []).forEach(w => lines.push('⚠️ ' + w));
+  if (dup) lines.push('⚠️ ဒီပြေစာပုံ တခြားအော်ဒါမှာလည်း သုံးထားတယ် — ထပ်သုံးတာ ဖြစ်နိုင်တယ်');
+  return '<div class="oc-line small">' + lines.map(esc).join('<br>') + '</div>';
 }
 
 /* Checkout ဝင်တိုင်း products/townships/settings အသစ် ပြန်ဖတ် —
@@ -1116,7 +1249,8 @@ function validateCheckout() {
   const payNow = totals().payNow;
   // လွှဲငွေပမာဏက payNow အတိုင်း အလိုအလျောက် ပို့တယ် (Audit H1 exact amount server စစ်)
   // customer ဖြည့်ရတာက ပြေစာပုံ (screenshot) ပဲ
-  const okTransfer = !!(co.transferType && co.receiptFile);
+  const rcOk = co.receiptCheck && (co.receiptCheck.status === 'ok' || co.receiptCheck.status === 'unknown');
+  const okTransfer = !!(co.transferType && co.receiptFile && rcOk);
   const infoDone = okName && okPhone && okTown && okAddr;
   const payDone = okMethod;
   const transferDone = okTransfer;
@@ -1130,6 +1264,8 @@ function validateCheckout() {
     hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
       (!okMethod ? 'ငွေရှင်းနည်း ရွေးပေးပါ' :
       !co.receiptFile ? 'ငွေလွှဲပြေစာပုံ (screenshot) တင်ပေးပါ' :
+      (co.receiptCheck && co.receiptCheck.status === 'checking') ? 'ပြေစာပုံ စစ်နေပါတယ်…' :
+      (co.receiptCheck && co.receiptCheck.status === 'bad') ? 'ပြေစာပုံ အမှန် ပြန်တင်ပေးပါ' :
       !co.terms ? 'စည်းကမ်း သဘောတူဖို့ အမှန်ခြစ်ပေးပါ' :
       'အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
   }
@@ -1182,7 +1318,8 @@ async function placeOrder() {
       transfer_amount: t.payNow,
       sender_name: null,
       txn_last6: null,
-      bus_gate: co.method === 'bus_gate' ? co.busGate.trim() : ''
+      bus_gate: co.method === 'bus_gate' ? co.busGate.trim() : '',
+      receipt_check: receiptCheckPayload()
     };
     const items = entries.map(e => ({
       product_id: e.p.id, product_name: e.p.name,
@@ -1212,7 +1349,11 @@ async function placeOrder() {
     }
     cart = {}; saveCart();
     try { localStorage.removeItem('zuu_pending_order'); } catch (e) {}
-    co.transferType = null; co.receiptFile = null; co.receiptPreview = ''; co.method = null; co.terms = false;
+    try { const h = co.receiptCheck && co.receiptCheck.hash;
+      if (h) { const used = JSON.parse(localStorage.getItem('zuu_receipt_hashes') || '[]');
+        if (!used.includes(h)) { used.push(h); localStorage.setItem('zuu_receipt_hashes', JSON.stringify(used.slice(-50))); } }
+    } catch (e) {}
+    co.transferType = null; co.receiptFile = null; co.receiptPreview = ''; co.receiptCheck = null; co.method = null; co.terms = false;
     co.note = ''; co.noteOpts = []; co.noteOpen = false;
     coStep = 1;
     navTo(4, false);
@@ -2014,6 +2155,7 @@ function orderCardHTML(o) {
     (o.receipt_url
       ? '<div class="oc-line"><b>ငွေလွှဲ ပြေစာပုံ:</b> ရှိပါတယ် <button class="mini-btn" data-act="receipt" data-id="' + o.id + '">ကြည့်မယ်</button></div>'
       : (o.transfer_type ? '' : '<div class="oc-line muted small">ပြေစာပုံ: ' + (o.receipt_via === 'upload' ? 'မတင်ထားပါ' : 'Telegram/Viber ကနေ ပို့မယ်') + '</div>')) +
+    adminReceiptCheckHTML(o) +
     '</details>' +
     '<div class="oc-actions">' +
       (o.status === 'pending' || o.status === 'payment_failed' ? '<button class="btn btn-sm" data-act="confirm" data-id="' + o.id + '">✅ အတည်ပြုမယ်</button>' : '') +
