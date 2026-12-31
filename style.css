@@ -783,3 +783,13 @@ html, body { overflow-x: clip; }
 .p-price-old { font-size: 12px; white-space: nowrap; }
 .p-price.disc, .pop-price.disc { color: #dc2626; }
 .pcard.sold-out .p-price-new { color: var(--muted); }
+
+/* ---------- Stock အရေအတွက် (2026-12-31) ---------- */
+.p-stock-low { color: #d97706; font-size: 12px; font-weight: 700; margin-top: 2px; }
+.pop-chip.sold-out { opacity: .55; }
+.pop-chip.sold-out img { filter: grayscale(1); }
+.pop-price.soldout { color: var(--red); font-weight: 800; }
+.stock-inf { font-weight: 800; color: var(--green); }
+.stock-zero { color: var(--red); font-weight: 800; font-size: 13px; }
+.stock-stepper button { width: 30px; height: 30px; }
+.stock-stepper button[data-stock-inc] { background: var(--green); color: #fff; }

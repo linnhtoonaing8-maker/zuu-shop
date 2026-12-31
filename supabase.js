@@ -164,6 +164,9 @@ async function createOrder(order, items, receiptFile, ident) {
     if (/TRANSFER_AMOUNT_MISMATCH/.test(error.message || '')) {
       throw new Error('လွှဲလိုက်တဲ့ ပမာဏ မကိုက်ပါ — လွှဲရမယ့်ငွေ အတိအကျကို ပြန်စစ်ပြီး ဖြည့်ပေးပါ');
     }
+    if (/STOCK_NOT_ENOUGH/.test(error.message || '')) {
+      throw new Error('ရွေးထားတဲ့ ပစ္စည်း Stock ကျန်တာထက် ပိုမှာထားပါတယ် — အရေအတွက် လျှော့ပြီး ပြန်ကြိုးစားပေးပါ');
+    }
     if (/PRODUCT_UNAVAILABLE/.test(error.message || '')) {
       throw new Error('ရွေးထားတဲ့ ပစ္စည်း ကုန်သွားပါပြီ — page ကို refresh လုပ်ပြီး ပြန်ရွေးပေးပါ');
     }
