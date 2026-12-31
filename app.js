@@ -1001,9 +1001,9 @@ function renderPaymentStep() {
           ? (co.receiptPreview ? '<img class="pay-receipt-thumb" src="' + co.receiptPreview + '" alt="ပြေစာပုံ">' : '') +
             '<b class="green">✅ ပြေစာပုံ တင်ပြီး</b><span class="muted small">' + esc(co.receiptFile.name) + ' · ပြောင်းရန် နှိပ်ပါ</span>'
           : '<span class="pay-upload-ic">🖼️</span><b>ပြေစာပုံ တင်ရန် နှိပ်ပါ</b>' +
-            '<span class="muted small">JPG / PNG ပုံသာ၊ အများဆုံး 5MB</span>') +
+            '<span class="muted small">ဘယ်ပုံဖြစ်ဖြစ် တင်လို့ရပါတယ်</span>') +
       '</label>' +
-      '<input type="file" id="receiptInput" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>' +
+      '<input type="file" id="receiptInput" accept="image/*" hidden>' +
       '<div class="muted small" style="margin-top:8px">တင်ပြီးရင် ငွေရောက်မရောက် စစ်ဆေးပေးပါမယ်။</div>' + receiptCheckHTML() +
     '</div>';
   $('#payBack').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
@@ -1018,10 +1018,9 @@ function renderPaymentStep() {
   $('#receiptInput').addEventListener('change', e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
-    if (!/image\/(jpeg|png)/.test(f.type) && !/\.(jpe?g|png)$/i.test(f.name)) {
-      toast('JPG / PNG ပုံပဲ တင်ပေးပါ'); return;
-    }
-    if (f.size > 5 * 1024 * 1024) { toast('ပုံက 5MB ထက် ကြီးနေပါတယ်'); return; }
+    // ဘယ်ပုံဖြစ်ဖြစ် တင်လို့ရ (Htoo 2026-12-31 ည လျှော့ထား) —
+    // format/size ကြောင့် customer ကို မတားဘူး၊ ကြီးတဲ့ပုံကို နောက်ကွယ်မှာ ချုံ့ပေးမယ်။
+    if (f.size > 20 * 1024 * 1024) { toast('ပုံက အရမ်းကြီးနေပါတယ် — screenshot ပုံ တင်ပေးပါ'); return; }
     co.receiptFile = f;
     if (co.receiptPreview) URL.revokeObjectURL(co.receiptPreview);
     co.receiptPreview = URL.createObjectURL(f);
@@ -1031,9 +1030,10 @@ function renderPaymentStep() {
 
 
 /* ---------- ပြေစာပုံ OCR စစ် (Tesseract.js, client-side) ----------
-   Htoo ဆုံးဖြတ်ချက် 2026-12-31: ပြေစာပုံ ဖြစ်ရမယ် + ပမာဏ တူရမယ် (မတူရင် တား)၊
-   ကျန်တာ (ရက်စွဲ/ပုံထပ်/နာမည်/နံပါတ်) Admin မှာ သတိပြပြီး ကိုယ်တိုင် ဆုံးဖြတ်။
-   OCR engine load မရရင် ဆိုင် မပိတ်အောင် unknown အနေနဲ့ ခွင့်ပြုပြီး Admin သတိပြမယ်။ */
+   Htoo ဆုံးဖြတ်ချက် 2026-12-31 ည (လျှော့ထား): customer ပြေစာပုံ တင်မရလို့
+   ဘယ်ပုံဖြစ်ဖြစ် တင်လို့ရ — OCR က customer ကို လုံးဝ မတားဘူး၊
+   စစ်ချက်အားလုံး (ပြေစာဟုတ်/မဟုတ်၊ ပမာဏ၊ ရက်စွဲ၊ ပုံထပ်၊ နာမည်၊ နံပါတ်)
+   Admin မှာ သတိပြဖို့ပဲ၊ ကိုယ်တိုင် ဆုံးဖြတ်။ */
 let tesseractPromise = null;
 function loadTesseract() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -1103,51 +1103,93 @@ async function fileHash(f) {
     return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
   } catch (e) { return ''; }
 }
+/* ကြီးတဲ့ပုံ / JPG-PNG မဟုတ်တဲ့ပုံကို JPEG ချုံ့ပြီး upload လွယ်အောင် လုပ်ပေး —
+   မချုံ့နိုင်ရင် (ဥပမာ HEIC decode မရ) မူရင်းပုံအတိုင်းပဲ ထားပြီး ဆက်တင်ခွင့်ပြုတယ်။ */
+async function prepareReceiptImage(f) {
+  const isJpgPng = /image\/(jpeg|png)/.test(f.type) || /\.(jpe?g|png)$/i.test(f.name);
+  if (isJpgPng && f.size <= 2 * 1024 * 1024) return f;
+  try {
+    let bmp = null;
+    if (window.createImageBitmap) { try { bmp = await createImageBitmap(f); } catch (e) {} }
+    if (!bmp) {
+      bmp = await new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(f);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode fail')); };
+        img.src = url;
+      });
+    }
+    const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight;
+    if (!w0 || !h0) return f;
+    const scale = Math.min(1, 1600 / Math.max(w0, h0));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w0 * scale));
+    canvas.height = Math.max(1, Math.round(h0 * scale));
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.88));
+    if (!blob) return f;
+    if (isJpgPng && blob.size >= f.size) return f;
+    return new File([blob], (f.name.replace(/\.[^.]+$/, '') || 'receipt') + '.jpg',
+      { type: 'image/jpeg' });
+  } catch (e) { return f; }
+}
 async function checkReceiptFile(f) {
   const payNow = totals().payNow;
   co.receiptCheck = { status: 'checking', text: '', warnings: [], hash: '' };
   renderPaymentStep(); validateCheckout();
-  const hash = await fileHash(f);
+  // ကြီးတဲ့ပုံ ချုံ့တာ နောက်ကွယ်မှာ — customer က စောင့်စရာ မလို၊ Order တန်းတင်လို့ရ
+  const prepared = await prepareReceiptImage(f);
+  if (co.receiptFile !== f) return; // ပုံ ပြောင်းလိုက်ပြီ / Order တင်ပြီးပြီ
+  if (prepared !== f) {
+    co.receiptFile = prepared;
+    if (co.receiptPreview) URL.revokeObjectURL(co.receiptPreview);
+    co.receiptPreview = URL.createObjectURL(prepared);
+    renderPaymentStep(); validateCheckout();
+  }
+  const hash = await fileHash(prepared);
+  if (co.receiptFile === prepared && co.receiptCheck) co.receiptCheck.hash = hash;
   try {
     const T = await Promise.race([loadTesseract(),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 30000))]);
-    const res = await Promise.race([T.recognize(f, 'eng'),
+    const res = await Promise.race([T.recognize(prepared, 'eng'),
       new Promise((_, rej) => setTimeout(() => rej(new Error('ocr timeout')), 90000))]);
     const text = (res && res.data && res.data.text) || '';
     const ev = evalReceiptText(text, payNow);
     const warnings = ev.warnings.slice();
+    if (!ev.isReceipt) warnings.unshift('ပြေစာပုံ မဟုတ်နိုင်ပါ — ကိုယ်တိုင် စစ်ပါ');
+    if (!ev.amountOk) warnings.unshift('ပမာဏ ' + fmt(payNow) + ' ကျပ် ပုံထဲမှာ မတွေ့ပါ — ကိုယ်တိုင် စစ်ပါ');
     try {
       const used = JSON.parse(localStorage.getItem('zuu_receipt_hashes') || '[]');
       if (hash && used.includes(hash)) warnings.push('ဒီပုံ ဒီဖုန်းကနေ အရင် သုံးဖူးတယ် — ထပ်သုံးတာ ဖြစ်နိုင်တယ်');
     } catch (e) {}
-    co.receiptCheck = {
+    if (co.receiptFile === prepared) co.receiptCheck = {
       status: (!ev.isReceipt || !ev.amountOk) ? 'bad' : 'ok',
       isReceipt: ev.isReceipt, amountOk: ev.amountOk, payNow,
       text: text.slice(0, 2000), warnings, hash
     };
   } catch (e) {
     console.warn('receipt OCR failed', e);
-    co.receiptCheck = { status: 'unknown', isReceipt: null, amountOk: null, payNow,
+    if (co.receiptFile === prepared) co.receiptCheck = { status: 'unknown', isReceipt: null, amountOk: null, payNow,
       text: '', warnings: ['ပုံ အလိုအလျောက် စစ်လို့ မရခဲ့ပါ — ကိုယ်တိုင် သေချာ စစ်ပါ'], hash };
   }
-  if (co.receiptFile === f) { renderPaymentStep(); validateCheckout(); }
+  if (co.receiptFile === prepared) { renderPaymentStep(); validateCheckout(); }
 }
 function receiptCheckHTML() {
-  const c = co.receiptCheck;
-  if (!co.receiptFile || !c) return '';
-  if (c.status === 'checking')
-    return '<div class="alert warn" style="margin-top:8px">🔍 ပြေစာပုံ စစ်နေပါတယ်… ခဏစောင့်ပါ</div>';
-  if (c.status === 'bad' && !c.isReceipt)
-    return '<div class="alert err" style="margin-top:8px">❌ ပြေစာပုံ မဟုတ်ပါ — ငွေလွှဲပြေစာ screenshot အစစ်ကို ပြန်တင်ပါ</div>';
-  if (c.status === 'bad')
-    return '<div class="alert err" style="margin-top:8px">❌ ပြေစာထဲက ပမာဏက လွှဲရမည့်ငွေ ' + fmt(totals().payNow) + ' ကျပ်နဲ့ မတူပါ — ပြေစာပုံ အမှန်ကို ပြန်တင်ပါ</div>';
-  if (c.status === 'unknown')
-    return '<div class="alert warn" style="margin-top:8px">⚠️ ပုံ စစ်လို့ မရခဲ့ပါ — ဆိုင်က ကိုယ်တိုင် စစ်ပေးပါမယ်</div>';
-  return '<div class="alert" style="margin-top:8px;background:var(--green-light);color:var(--green-dark)">✅ ပြေစာပုံ မှန်တယ်၊ ပမာဏ ' + fmt(totals().payNow) + ' ကျပ် တူတယ်</div>';
+  // Customer ဘက်မှာ OCR ရလဒ်ကြောင့် error မပြ၊ မတား — ဘယ်ပုံဖြစ်ဖြစ် တင်ပြီး Order တင်လို့ရ။
+  // စစ်ချက်အသေးစိတ်က Admin မှာပဲ သတိအနေနဲ့ ပေါ်မယ်။
+  if (!co.receiptFile) return '';
+  return '<div class="alert" style="margin-top:8px;background:var(--green-light);color:var(--green-dark)">✅ ပုံ တင်ပြီးပါပြီ — ဆိုင်က စစ်ပေးပါမယ်</div>';
 }
 function receiptCheckPayload() {
   const c = co.receiptCheck;
   if (!c) return null;
+  // OCR မပြီးခင် Order တင်ခဲ့ရင် Admin က ကိုယ်တိုင် စစ်ဖို့ သတိအနေနဲ့ ပို့
+  if (c.status === 'checking')
+    return JSON.stringify({ status: 'unknown', isReceipt: null, amountOk: null,
+      warnings: ['ပုံ အလိုအလျောက် စစ်မပြီးခင် အော်ဒါတင်ခဲ့တယ် — ကိုယ်တိုင် သေချာ စစ်ပါ'],
+      hash: c.hash || '' }).slice(0, 1000);
   return JSON.stringify({ status: c.status, isReceipt: c.isReceipt, amountOk: c.amountOk,
     warnings: c.warnings || [], hash: c.hash || '' }).slice(0, 1000);
 }
@@ -1158,7 +1200,7 @@ function adminReceiptCheckHTML(o) {
     (function(){ try { return JSON.parse(x.receipt_check).hash === c.hash; } catch(e){ return false; } })());
   const lines = [];
   if (c.status === 'ok') lines.push('✅ ပြေစာပုံ + ပမာဏ အလိုအလျောက် စစ်ပြီး မှန်');
-  else if (c.status === 'unknown') lines.push('⚠️ ပုံ အလိုအလျောက် စစ်လို့ မရခဲ့ — ကိုယ်တိုင် သေချာ စစ်ပါ');
+  else if (c.status === 'unknown' || c.status === 'checking') lines.push('⚠️ ပုံ အလိုအလျောက် စစ်လို့ မရခဲ့ — ကိုယ်တိုင် သေချာ စစ်ပါ');
   else lines.push('⚠️ ပုံ စစ်တာ သတိရှိတယ် — ကိုယ်တိုင် သေချာ စစ်ပါ');
   (c.warnings || []).forEach(w => lines.push('⚠️ ' + w));
   if (dup) lines.push('⚠️ ဒီပြေစာပုံ တခြားအော်ဒါမှာလည်း သုံးထားတယ် — ထပ်သုံးတာ ဖြစ်နိုင်တယ်');
@@ -1267,9 +1309,9 @@ function validateCheckout() {
   const okMethod = !!co.method;
   const payNow = totals().payNow;
   // လွှဲငွေပမာဏက payNow အတိုင်း အလိုအလျောက် ပို့တယ် (Audit H1 exact amount server စစ်)
-  // customer ဖြည့်ရတာက ပြေစာပုံ (screenshot) ပဲ
-  const rcOk = co.receiptCheck && (co.receiptCheck.status === 'ok' || co.receiptCheck.status === 'unknown');
-  const okTransfer = !!(co.transferType && co.receiptFile && rcOk);
+  // customer ဖြည့်ရတာက ပြေစာပုံ (screenshot) ပဲ — ဘယ်ပုံဖြစ်ဖြစ် ရတယ်၊
+  // OCR စစ်ချက်က Admin သတိအတွက်ပဲ၊ Order တင်တာကို မတားဘူး (Htoo 2026-12-31 ည)
+  const okTransfer = !!(co.transferType && co.receiptFile);
   const infoDone = okName && okPhone && okTown && okAddr;
   const payDone = okMethod;
   const transferDone = okTransfer;
@@ -1283,8 +1325,6 @@ function validateCheckout() {
     hint.textContent = ok ? 'Order တင်လို့ရပါပြီ ✅' :
       (!okMethod ? 'ငွေရှင်းနည်း ရွေးပေးပါ' :
       !co.receiptFile ? 'ငွေလွှဲပြေစာပုံ (screenshot) တင်ပေးပါ' :
-      (co.receiptCheck && co.receiptCheck.status === 'checking') ? 'ပြေစာပုံ စစ်နေပါတယ်…' :
-      (co.receiptCheck && co.receiptCheck.status === 'bad') ? 'ပြေစာပုံ အမှန် ပြန်တင်ပေးပါ' :
       !co.terms ? 'စည်းကမ်း သဘောတူဖို့ အမှန်ခြစ်ပေးပါ' :
       'အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
   }
