@@ -2,6 +2,7 @@
 <html lang="my">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://ewnrzzuaruwotwkpchkm.supabase.co wss://ewnrzzuaruwotwkpchkm.supabase.co https://cdn.jsdelivr.net; worker-src 'self' blob:; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Zuu Online Shop — အသီးစုံ အချဉ်ပေါင်း</title>
 <meta name="description" content="Zuu Online Shop — သီးစုံချဉ်ပေါင်း နဲ့ ဂျူးမြစ် မှာယူရန်။ KPay / WavePay နဲ့ စရံပေးပြီး မှာလို့ရပါတယ်။">
@@ -39,7 +40,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=37">
-<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 </head>
 <body>
   <!-- Sticky header + 3-step bar -->
@@ -91,19 +92,7 @@
   <div id="print-area"></div>
 
   <script defer src="supabase.js?v=18"></script>
-  <script defer src="app.js?v=59"></script>
-  <script>
-    /* Watchdog: CDN / လိုင်း ကြောင့် app မပွင့်ရင် spinner ကပ်မနေအောင်
-       ၁၅ စက္ကန့်ကြာရင် error + ပြန်ဖွင့်ခလုတ် ပြမယ်။
-       App ပွင့်ပြီးသားဆို (window.__zuuReady) ဘာမှ မလုပ်ဘူး။ */
-    setTimeout(function () {
-      if (window.__zuuReady) return;
-      var app = document.getElementById('app');
-      if (!app) return;
-      app.innerHTML = '<div class="page"><div class="alert err">' +
-        'ချိတ်ဆက်မှု မရပါ — အင်တာနက် စစ်ပြီး ပြန်ဖွင့်ပေးပါ။<br>' +
-        '<button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div></div>';
-    }, 15000);
-  </script>
+  <script defer src="app.js?v=60"></script>
+  <script defer src="watchdog.js?v=1"></script>
 </body>
 </html>

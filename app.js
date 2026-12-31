@@ -563,7 +563,7 @@ function bindCatBody() {
 
 function renderProducts() {
   const empty = DATA_ERROR
-    ? '<div class="alert err">' + esc(DATA_ERROR) + '<br><button class="btn btn-sm mt" onclick="location.reload()">ပြန်ဖွင့်မယ်</button></div>'
+    ? '<div class="alert err">' + esc(DATA_ERROR) + '<br><button class="btn btn-sm mt" id="dataReloadBtn">ပြန်ဖွင့်မယ်</button></div>'
     : '';
   app().innerHTML =
     '<div class="page">' + empty +
@@ -582,6 +582,8 @@ function renderProducts() {
     faqHTML() +
     '</div>';
 
+  const drb = $('#dataReloadBtn');
+  if (drb) drb.addEventListener('click', () => location.reload());
   document.querySelectorAll('.cat-btn').forEach(b =>
     b.addEventListener('click', () => { category = b.dataset.cat; applyTheme(); renderProducts(); renderCartBar(); }));
   const si = $('#searchInput');
@@ -1039,6 +1041,8 @@ function loadTesseract() {
     tesseractPromise = new Promise((resolve, reject) => {
       const sc = document.createElement('script');
       sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+      sc.crossOrigin = 'anonymous';
       sc.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('no tesseract'));
       sc.onerror = () => { tesseractPromise = null; reject(new Error('tesseract load fail')); };
       document.head.appendChild(sc);
