@@ -904,10 +904,12 @@ function renderPaymentStep() {
   const t = totals();
   const isK = co.transferType !== 'WavePay';
   const num = isK ? kpayNumber() : waveNumber();
-  const methodRow = (id, name, sub) =>
+  const methodRow = (id, name, mNum) =>
     '<button type="button" class="pay-method' + (co.transferType === id ? ' selected' : '') + '" data-pm="' + id + '">' +
-      '<span class="pay-radio">' + (co.transferType === id ? '●' : '') + '</span>' +
-      '<span class="pay-method-txt"><b>' + name + '</b><small>' + sub + '</small></span></button>';
+      '<span class="pay-logo-ic ' + (id === 'KPay' ? 'kbz' : 'wave') + '" aria-hidden="true">' + (id === 'KPay' ? 'KBZ' : 'W') + '</span>' +
+      '<span class="pay-method-txt"><b>' + name + '</b>' +
+      '<small class="pay-acc-line">' + esc(mNum) + ' · ' + esc(accountName()) + '</small></span>' +
+      '<span class="pay-radio">' + (co.transferType === id ? '●' : '') + '</span></button>';
   box.innerHTML =
     '<div class="pay-head">' +
       '<button type="button" class="pay-back" id="payBack" aria-label="ပြန်သွားမယ်">←</button>' +
@@ -925,23 +927,23 @@ function renderPaymentStep() {
       '<div class="pay-amt" id="payNowAmt">' + fmt(t.payNow) + ' ကျပ်</div>' +
       '<div class="pay-div"></div>' +
       '<div class="pay-sub-lbl">ငွေလွှဲမည့်အမျိုးအစား ရွေးရန်</div>' +
-      methodRow('KPay', 'KPay', 'KBZ Pay') +
-      methodRow('WavePay', 'WavePay', 'Wave Money') +
+      '<div class="pay-methods">' +
+      methodRow('KPay', 'KBZ Pay', kpayNumber()) +
+      methodRow('WavePay', 'Wave Money', waveNumber()) +
+      '</div>' +
     '</div>' +
     '<div class="pay-card2">' +
       '<div class="pay-card-head"><b>' + (isK ? 'KPay' : 'WavePay') + ' ဖုန်းနံပါတ်</b>' +
       '<span class="pay-verified">🛡️ လုံခြုံစိတ်ချရ</span></div>' +
-      '<div class="pay-num-row"><span class="pay-num">' + esc(num) + '</span>' +
+      '<div class="pay-num-row"><span class="pay-num pay-acc-line">' + esc(num) + ' · ' + esc(accountName()) + '</span>' +
       '<button type="button" class="pay-copy" id="payCopy">ကူးယူရန်</button></div>' +
-      '<div class="pay-acc-name">' + esc(accountName()) + '</div>' +
-      '<div class="muted small">ဒီနံပါတ်သို့ ပမာဏအတိအကျ လွှဲပေးပါ။</div>' +
     '</div>' +
     '<div class="pay-card2 pay-qr-card">' +
       '<div class="pay-card-head"><b>QR Scan ဖတ်၍ ပေးချေရန်</b>' +
       '<span class="pay-verified">▦ အတည်ပြုပြီး QR</span></div>' +
       (payQrSrc(isK)
         ? '<img class="pay-qr" src="' + esc(payQrSrc(isK)) + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
-          '<div class="pay-qr-name">' + esc(accountName()) + '</div>' +
+          '<div class="pay-qr-name pay-acc-line">' + esc(num) + ' · ' + esc(accountName()) + '</div>' +
           '<div class="pay-qr-note">QR Scan ဖတ်၍ ပေးချေပါ</div>'
         : '<div class="alert warn">QR ပုံ အသစ် မထည့်ရသေးပါ — အပေါ်က ဖုန်းနံပါတ်နဲ့ပဲ လွှဲပေးပါ။</div>') +
     '</div>' +
