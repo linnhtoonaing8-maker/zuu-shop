@@ -21,17 +21,16 @@ const ADMIN_EMAIL = 'zuezuez268@gmail.com';
    app.js က စစ်ပြီး error + ပြန်ဖွင့်ခလုတ် ပြမယ် (spinner ကပ်မနေအောင်) */
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
-/* ---------------- ဖုန်း normalize ---------------- */
-function normPhone(p) {
-  return String(p || '').replace(/[\s\-]/g, '').trim();
-}
-
-/* ဖုန်းနံပါတ် ပုံစံတူအောင်: ဂဏန်းချည်းပဲ ယူ၊ 95 နဲ့ စရင် 09 ပြောင်း */
+/* ---------------- ဖုန်း normalize (နံပါတ် ၇၊ 2026-12-31) ----------------
+   +95 9796060769 / 959796060769 / 09 796060769 အကုန် 09796060769 တစ်ပုံစံတည်း။
+   order / tracking / blacklist အကုန် ဒီပုံစံနဲ့ပဲ သိမ်း/စစ်တယ် — +95 ပြောင်းရေးပြီး
+   ပိတ်ထားတဲ့ဖုန်း ရှောင်လို့ မရဘူး။ */
 function normPhoneMM(p) {
   let d = String(p || '').replace(/\D/g, '');
-  if (d.startsWith('95')) d = '0' + d.slice(2);
+  if (d.startsWith('95') && d.length > 9) d = '0' + d.slice(2);
   return d;
 }
+function normPhone(p) { return normPhoneMM(p); }
 
 /* ---------------- Order နံပါတ် ထုတ် ----------------
    ZUU- + ဂဏန်း ၆ လုံး (100000–999999 = ၉၀၀,၀၀၀ ခု)။ ထပ်နေရင် ပြန်ထုတ်တယ်။ */
@@ -336,6 +335,6 @@ async function blockPhone(phone) {
 }
 async function unblockPhone(phone) {
   const { error } = await sb.from('blocked_phones')
-    .delete().eq('phone', phone);
+    .delete().eq('phone', normPhoneMM(phone));
   if (error) throw error;
 }

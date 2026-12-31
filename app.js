@@ -44,12 +44,21 @@ const STATUS_LABELS = {
   delivered: 'ပို့ပြီး', cancelled: 'ပယ်ဖျက်', payment_failed: 'ငွေမဝင်'
 };
 const STATUS_ORDER = ['pending', 'confirmed', 'preparing', 'delivered'];
-const PAY_METHODS = [
-  { id: 'deposit', label: 'စရံ 5000 ပေးသွင်းရန်', hint: 'စရံ ၅,၀၀၀ ပဲ အရင် လွှဲပြီး ကျန်ငွေ ပစ္စည်းရောက်မှ ပေးပါ' },
-  { id: 'full_product', label: 'ပစ္စည်းဖိုးရှင်းရန်', hint: 'ပစ္စည်းဖိုး အပြည့် လွှဲ — ပို့ခ ကျန်ငွေ အဖြစ် ရောက်မှ ပေး' },
-  { id: 'full_all', label: 'ပစ္စည်း+deliခ တစ်ခါတည်းရှင်းရန်', hint: 'ပစ္စည်းဖိုး + ပို့ခ အကုန် တစ်ခါတည်း လွှဲ' },
-  { id: 'bus_gate', label: 'နယ်ဝေး ကားဂိတ်တင်ရန်', hint: 'ပစ္စည်းဖိုး + ကားဂိတ်ခ ၄,၀၀၀ ကျပ်' }
-];
+/* ငွေရှင်းနည်းတွေ — စရံ/ကားဂိတ်ခ ပမာဏက Admin settings က ဖတ်တယ် (နံပါတ် ၇၊ 2026-12-31)။
+   Admin မှာ စရံ 10,000 ပြောင်းရင် ဝယ်သူဘက်မှာလည်း 10,000 လိုက်ပြောင်းတယ်။ */
+function payMethods() {
+  return [
+    { id: 'deposit', label: 'စရံ ' + fmt(depositAmount()) + ' ပေးသွင်းရန်',
+      hint: 'စရံ ' + fmt(depositAmount()) + ' ကျပ် ပဲ အရင် လွှဲပြီး ကျန်ငွေ ပစ္စည်းရောက်မှ ပေးပါ' },
+    { id: 'full_product', label: 'ပစ္စည်းဖိုးရှင်းရန်', hint: 'ပစ္စည်းဖိုး အပြည့် လွှဲ — ပို့ခ ကျန်ငွေ အဖြစ် ရောက်မှ ပေး' },
+    { id: 'full_all', label: 'ပစ္စည်း+deliခ တစ်ခါတည်းရှင်းရန်', hint: 'ပစ္စည်းဖိုး + ပို့ခ အကုန် တစ်ခါတည်း လွှဲ' },
+    { id: 'bus_gate', label: 'နယ်ဝေး ကားဂိတ်တင်ရန်', hint: 'ပစ္စည်းဖိုး + ကားဂိတ်ခ ' + fmt(gateFee()) + ' ကျပ်' }
+  ];
+}
+function payMethodLabel(id) {
+  const m = payMethods().find(x => x.id === id);
+  return m ? m.label : id;
+}
 
 /* ---------- State ---------- */
 let PRODUCTS = [], TOWNSHIPS = [], SETTINGS = {};
@@ -818,7 +827,7 @@ function renderCheckout() {
 
     '<div class="card checkout-section" id="secInfo"><div class="section-title"><span class="sec-badge" id="badgeInfo">၁</span> 👤 ပို့ရမယ့် အချက်အလက်</div>' +
       '<div class="field" id="fName"><label>အမည် *</label><input id="inName" value="' + esc(co.name) + '" placeholder="ဥပမာ မေမေ" autocomplete="name"><div class="field-error">အမည် ဖြည့်ပေးပါ</div></div>' +
-      '<div class="field" id="fPhone"><label>ဖုန်းနံပါတ် *</label><input id="inPhone" value="' + esc(co.phone) + '" placeholder="09xxxxxxxxx" inputmode="tel" autocomplete="tel"><div class="field-error">ဖုန်း 09 နဲ့ စ ပြီး ဂဏန်း ၉–၁၁ လုံး ဖြစ်ရမယ်</div></div>' +
+      '<div class="field" id="fPhone"><label>ဖုန်းနံပါတ် *</label><input id="inPhone" value="' + esc(co.phone) + '" placeholder="09xxxxxxxxx (သို့) +95xxxxxxxxx" inputmode="tel" autocomplete="tel"><div class="field-error">ဖုန်း 09 (သို့) +95 နဲ့ စ ပြီး မှန်မှန်ကန်ကန် ဖြည့်ပေးပါ</div></div>' +
       '<div class="field" id="fTown"><label>မြို့နယ် *</label><select id="inTown"><option value="">— မြို့နယ် ရွေးပါ —</option>' + townshipOpts + '</select><div class="field-error">မြို့နယ် ရွေးပေးပါ</div><div class="hint" id="townNote"></div></div>' +
       '<div class="field"><label>လိပ်စာ အပြည့်အစုံ *</label><textarea id="inAddr" rows="2" placeholder="ရပ်ကွက် / လမ်း / အိမ်အမှတ်">' + esc(co.address) + '</textarea><div class="field-error">လိပ်စာ ဖြည့်ပေးပါ</div></div>' +
       '<div class="field"><button type="button" class="note-toggle" id="noteToggle"><span id="noteToggleLbl">' +
@@ -832,7 +841,7 @@ function renderCheckout() {
     '</div>' +
 
     '<div class="card checkout-section" id="secPay"><div class="section-title"><span class="sec-badge" id="badgePay">၂</span> 💳 ငွေရှင်းနည်း ရွေးပါ</div>' +
-      '<div id="payOpts">' + PAY_METHODS.map(m =>
+      '<div id="payOpts">' + payMethods().map(m =>
         '<button class="pay-opt' + (co.method === m.id ? ' selected' : '') + '" data-pay="' + m.id + '">' +
         esc(m.label) + '<small>' + esc(m.hint) + '</small></button>').join('') + '</div>' +
       '<div class="field hidden" id="fGate"><label>ရောက်မယ့် မြို့ / ကားဂိတ် *</label><input id="inGate" value="' + esc(co.busGate) + '" placeholder="ဥပမာ မန္တလေး — ရွှေမန္တလာ ဂိတ်"><div class="field-error">မြို့ / ဂိတ် ဖြည့်ပေးပါ</div></div>' +
@@ -917,7 +926,9 @@ function renderCheckout() {
   renderPaymentStep();
   $('#coSummary').classList.toggle('hidden', coStep === 3);
   $('#coSteps').classList.toggle('hidden', coStep === 3);
-  $('#backBtn').classList.toggle('hidden', coStep === 3);
+  /* Back တစ်ခု Next တစ်ခု (နံပါတ် ၇): အပေါ် back က အဆင့် ၁ မှာပဲ —
+     အဆင့် ၂ မှာ အောက် coBack2၊ အဆင့် ၃ မှာ payBack ရှိပြီးသား */
+  $('#backBtn').classList.toggle('hidden', coStep !== 1);
   $('#secInfo').classList.toggle('hidden', coStep !== 1);
   $('#secPay').classList.toggle('hidden', coStep !== 2);
   $('#secTransfer').classList.toggle('hidden', coStep !== 3);
@@ -1216,7 +1227,8 @@ function renderPayDetail() {
     '</div>';
 }
 
-function validPhone(p) { return /^09\d{7,9}$/.test(normPhone(p)); }
+/* +95 နဲ့ ရေးလည်း ရတယ် — 09 ပုံစံ ပြောင်းပြီးမှ စစ်တယ် (နံပါတ် ၇) */
+function validPhone(p) { return /^09\d{7,9}$/.test(normPhoneMM(p)); }
 
 /* လွှဲလိုက်တဲ့ ပမာဏ ကို ပေးရမယ့်ငွေ (payNow) နဲ့ အလိုအလျောက် ဖြည့် —
    ဝယ်သူက ကိုယ်တိုင် ပြင်ရေးထားရင် မထိဘူး။ */
@@ -1307,7 +1319,7 @@ async function placeOrder() {
     const entries = cartEntries();
     const order = {
       customer_name: co.name.trim(),
-      customer_phone: co.phone.trim(),
+      customer_phone: normPhoneMM(co.phone),
       township: co.method === 'bus_gate' ? co.busGate.trim() : co.township,
       address: co.address.trim() + (co.note.trim() ? ' (' + co.note.trim() + ')' : ''),
       payment_method: co.method,
@@ -1451,7 +1463,7 @@ function renderVoucher() {
       '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
       '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
       '<div class="v-row"><span>လိပ်စာ</span><span style="text-align:right">' + esc(orderAddress(o)) + '</span></div>' +
-      '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
+      '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(payMethodLabel(o.payment_method)) + '</span></div>' +
       '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
       '<div class="v-cat-head">မှာယူသည့်အမျိုးအစား</div>' +
       lastOrderItems.map(it =>
@@ -1486,7 +1498,7 @@ function voucherPrintHTML(o, items) {
     '<div class="v-row"><span>ဖုန်း</span><span>' + esc(o.customer_phone) + '</span></div>' +
     '<div class="v-row"><span>မြို့နယ်</span><span>' + esc(o.township) + '</span></div>' +
     '<div class="v-row"><span>လိပ်စာ</span><span>' + esc(orderAddress(o)) + '</span></div>' +
-    '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</span></div>' +
+    '<div class="v-row"><span>ငွေရှင်းနည်း</span><span>' + esc(payMethodLabel(o.payment_method)) + '</span></div>' +
     '<div class="v-row"><span>မှာယူချိန်</span><span>' + fmtDate(o.created_at) + '</span></div>' +
     '<div style="border-top:1px dashed #000;margin:8px 0 4px;padding-top:6px;font-weight:800">မှာယူသည့်အမျိုးအစား</div>' +
     items.map(it => '<div class="v-item"><span>' + esc(it.product_name) + ' × ' + it.qty + '</span><span>' + fmt(it.price * it.qty) + '</span></div>').join('') +
@@ -1538,7 +1550,7 @@ function drawVoucherCanvas(o, items, W, forPrint) {
     const bw = x.measureText(b).width;
     return (aw + bw + Math.round(20 * s) > W - pad * 2) ? 2 : 1;
   };
-  const payLabel = PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method;
+  const payLabel = payMethodLabel(o.payment_method);
   let extra = rowLines('ငွေရှင်းနည်း', payLabel) - 1 + rowLines('အမည်', o.customer_name) - 1;
   items.forEach(it => { extra += rowLines(it.product_name + ' × ' + it.qty, fmt(it.price * it.qty) + ' ကျပ်') - 1; });
   const collectH = Math.round(158 * s);
@@ -2176,7 +2188,7 @@ function renderAdminOrders() {
 function orderCardHTML(o) {
   const items = o.order_items || [];
   const itemQty = items.reduce((a, it) => a + (it.qty || 0), 0);
-  const blocked = blockedPhones.some(b => b.phone === normPhoneMM(o.customer_phone));
+  const blocked = blockedPhones.some(b => normPhoneMM(b.phone) === normPhoneMM(o.customer_phone));
   return '<div class="order-card" data-order="' + o.id + '">' +
     '<div class="oc-head"><span class="oc-no">' + esc(o.order_no) + '</span>' +
     '<span class="oc-amount">' + fmt(o.total) + ' ကျပ်</span></div>' +
@@ -2192,7 +2204,7 @@ function orderCardHTML(o) {
       items.map(it => esc(it.product_name) + ' × ' + it.qty +
         ' <span class="chip" style="font-size:11px;background:var(--green-light);color:var(--green-dark);border-radius:999px;padding:1px 7px">' + esc(CAT_LABELS[it.category] || it.category) + '</span>').join(', ') +
     '</div>' +
-    '<div class="oc-line"><b>ငွေရှင်းနည်း:</b> ' + esc(PAY_METHODS.find(m => m.id === o.payment_method)?.label || o.payment_method) + '</div>' +
+    '<div class="oc-line"><b>ငွေရှင်းနည်း:</b> ' + esc(payMethodLabel(o.payment_method)) + '</div>' +
     '<div class="oc-line"><b>စုစုပေါင်း:</b> ' + fmt(o.total) + ' ကျပ် • <b>စရံ ပေးထား:</b> ' + fmt(o.paid_amount) + ' • <b>ကျန်:</b> ' + fmt(o.remaining) + '</div>' +
     '<div class="oc-line muted small">မှာယူချိန်: ' + fmtDate(o.created_at) +
       (o.printed_at ? ' • print ထုတ်ချိန်: ' + fmtDate(o.printed_at) : '') + '</div>' +
