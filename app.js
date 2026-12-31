@@ -933,6 +933,7 @@ function renderPaymentStep() {
       '<span class="pay-verified">🛡️ လုံခြုံစိတ်ချရ</span></div>' +
       '<div class="pay-num-row"><span class="pay-num">' + esc(num) + '</span>' +
       '<button type="button" class="pay-copy" id="payCopy">ကူးယူရန်</button></div>' +
+      '<div class="pay-acc-name">' + esc(accountName()) + '</div>' +
       '<div class="muted small">ဒီနံပါတ်သို့ ပမာဏအတိအကျ လွှဲပေးပါ။</div>' +
     '</div>' +
     '<div class="pay-card2 pay-qr-card">' +
@@ -940,8 +941,8 @@ function renderPaymentStep() {
       '<span class="pay-verified">▦ အတည်ပြုပြီး QR</span></div>' +
       (payQrSrc(isK)
         ? '<img class="pay-qr" src="' + esc(payQrSrc(isK)) + '" alt="' + (isK ? 'KPay' : 'WavePay') + ' QR">' +
-          '<div>' + (isK ? 'KPay' : 'WavePay') + ' ဖြင့် Scan ဖတ်ပါ</div>' +
-          '<div class="pay-qr-note">✅ ဒီ QR က ဒီ Order အတွက်ပဲ သုံးလို့ရပါတယ်။</div>'
+          '<div class="pay-qr-name">' + esc(accountName()) + '</div>' +
+          '<div class="pay-qr-note">QR Scan ဖတ်၍ ပေးချေပါ</div>'
         : '<div class="alert warn">QR ပုံ အသစ် မထည့်ရသေးပါ — အပေါ်က ဖုန်းနံပါတ်နဲ့ပဲ လွှဲပေးပါ။</div>') +
     '</div>' +
     '<div class="pay-card2">' +

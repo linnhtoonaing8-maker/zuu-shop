@@ -686,10 +686,12 @@ a { color: var(--green); }
 .pay-num-row { display:flex; gap:8px; margin-bottom:8px; }
 .pay-num { flex:1; min-width:0; white-space:nowrap; border:1.5px solid var(--line); border-radius:10px; padding:9px 12px; font-size:18px; font-weight:800; letter-spacing:.5px; }
 .pay-copy { flex:none; white-space:nowrap; border:1.5px solid var(--green); color:var(--green); background:#fff; border-radius:10px; padding:8px 10px; font-size:13px; font-weight:700; }
+.pay-acc-name { color:var(--muted); font-size:13.5px; font-weight:600; margin-bottom:4px; }
 .pay-qr-card { text-align:center; }
 .pay-qr-card .pay-card-head { text-align:left; }
 .pay-qr { width:190px; height:190px; margin:6px auto 10px; border:1px solid var(--line); border-radius:12px; }
-.pay-qr-note { color:var(--green); font-size:13px; margin-top:2px; }
+.pay-qr-name { font-size:14px; font-weight:800; }
+.pay-qr-note { color:var(--muted); font-size:12.5px; margin-top:2px; }
 .pay-upload { display:flex; flex-direction:column; align-items:center; gap:4px; border:1.5px dashed #D1D5DB; border-radius:12px; padding:24px 14px; cursor:pointer; text-align:center; }
 .pay-upload.done { border-color:var(--green); background:var(--green-pale); }
 .pay-upload-ic { font-size:30px; }
