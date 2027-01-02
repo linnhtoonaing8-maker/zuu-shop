@@ -93,6 +93,10 @@ let adminLoadError = '';
 let checkoutSettingsBusy = false; // checkout data အသစ်ဖတ်နေဆဲ ထပ်မဖတ်အောင်
 let lastCheckoutRefresh = 0;      // checkout data နောက်ဆုံးဖတ်ချိန်
 let placeBusy = false;            // Order submit lock (၂ ခါ နှိပ်မိရင် တစ်ခုတည်း)
+/* Validation အနီစာ: မြို့နယ်ရွေး/ဖြည့်နေတုန်း မပြ — နောက်တစ်ဆင့်/Order
+   နှိပ်လို့ မပြည့်မှ လိုတဲ့နေရာမှာပဲ ပြမယ် (Htoo 2027-01-02) */
+let coInfoErrorsShown = false;    // အဆင့် ၁ ဆက်နှိပ်ပြီး မပြည့်ခဲ့ရင် true
+let coGateErrorShown = false;     // အဆင့် ၂ ဆက်နှိပ်ပြီး ဂိတ် မဖြည့်ခဲ့ရင် true
 let trackResult = null;
 let trackError = '';
 let detailsOpen = {};     // productId -> bool
@@ -643,7 +647,7 @@ function renderCart() {
     '<button class="btn" id="cartCheckoutBtn">အော်ဒါတင်ရန် ဆက်သွားမယ်</button>' +
     '</div>';
   $('#cartBackBtn').addEventListener('click', () => navTo(1, true));
-  $('#cartCheckoutBtn').addEventListener('click', () => { coStep = 1; navTo(3, false); });
+  $('#cartCheckoutBtn').addEventListener('click', () => { coStep = 1; coInfoErrorsShown = false; coGateErrorShown = false; navTo(3, false); });
   document.querySelectorAll('[data-cart-inc]').forEach(b =>
     b.addEventListener('click', () => { setQty(b.dataset.cartInc, (cart[b.dataset.cartInc] || 0) + 1); renderCart(); }));
   document.querySelectorAll('[data-cart-dec]').forEach(b =>
@@ -864,15 +868,32 @@ function renderCheckout() {
   $('#backBtn').addEventListener('click', () => navTo(2, true));
   $('#coNext1').addEventListener('click', () => {
     if (!co.name.trim() || !validPhone(co.phone) || !co.address.trim() || (co.method !== 'bus_gate' && !co.township)) {
-      validateCheckout(); toast('အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ'); return;
+      coInfoErrorsShown = true;
+      validateCheckout();
+      toast('အမည် / ဖုန်း / မြို့နယ် / လိပ်စာ ဖြည့်ပေးပါ');
+      const firstBad = !co.name.trim() ? $('#inName')
+        : !validPhone(co.phone) ? $('#inPhone')
+        : (co.method !== 'bus_gate' && !co.township) ? $('#inTown')
+        : $('#inAddr');
+      if (firstBad) { firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstBad.focus({ preventScroll: true }); }
+      return;
     }
+    coInfoErrorsShown = false;
     coStep = 2; renderCheckout(); window.scrollTo(0, 0);
   });
-  $('#coBack2').addEventListener('click', () => { coStep = 1; renderCheckout(); window.scrollTo(0, 0); });
+  $('#coBack2').addEventListener('click', () => { coStep = 1; coInfoErrorsShown = false; coGateErrorShown = false; renderCheckout(); window.scrollTo(0, 0); });
   $('#coNext2').addEventListener('click', () => {
     if (!co.method) { toast('ငွေရှင်းနည်း ရွေးပေးပါ'); return; }
-    if (co.method === 'bus_gate' && !co.busGate.trim()) { validateCheckout(); toast('ရောက်မယ့် မြို့ / ကားဂိတ် ဖြည့်ပေးပါ'); return; }
+    if (co.method === 'bus_gate' && !co.busGate.trim()) {
+      coGateErrorShown = true;
+      validateCheckout();
+      toast('ရောက်မယ့် မြို့ / ကားဂိတ် ဖြည့်ပေးပါ');
+      const gate = $('#inGate');
+      if (gate) { gate.scrollIntoView({ behavior: 'smooth', block: 'center' }); gate.focus({ preventScroll: true }); }
+      return;
+    }
     if (!co.transferType) co.transferType = 'KPay';
+    coGateErrorShown = false;
     coStep = 3; renderCheckout(); window.scrollTo(0, 0);
   });
   $('#inName').addEventListener('input', e => { co.name = e.target.value; validateCheckout(); });
@@ -906,6 +927,7 @@ function renderCheckout() {
   document.querySelectorAll('.pay-opt').forEach(b =>
     b.addEventListener('click', () => {
       co.method = b.dataset.pay;
+      coGateErrorShown = false;   // နည်းလမ်း အသစ်ရွေးတုန်း အနီစာ မပြ — ဆက်နှိပ်မှ ပြ
       document.querySelectorAll('.pay-opt').forEach(x => x.classList.toggle('selected', x.dataset.pay === co.method));
       const isGate = co.method === 'bus_gate';
       $('#fGate').classList.toggle('hidden', !isGate);
@@ -1006,7 +1028,7 @@ function renderPaymentStep() {
       '<input type="file" id="receiptInput" accept="image/*" hidden>' +
       '<div class="muted small" style="margin-top:8px">တင်ပြီးရင် ငွေရောက်မရောက် စစ်ဆေးပေးပါမယ်။</div>' + receiptCheckHTML() +
     '</div>';
-  $('#payBack').addEventListener('click', () => { coStep = 2; renderCheckout(); window.scrollTo(0, 0); });
+  $('#payBack').addEventListener('click', () => { coStep = 2; coGateErrorShown = false; renderCheckout(); window.scrollTo(0, 0); });
   $('#payBag').addEventListener('click', () => navTo(2, true));
   box.querySelectorAll('[data-pm]').forEach(b =>
     b.addEventListener('click', () => {
@@ -1300,12 +1322,14 @@ function validateCheckout() {
   const isGate = co.method === 'bus_gate';
   const okTown = isGate ? co.busGate.trim().length > 0 : co.township.length > 0;
   const okAddr = co.address.trim().length > 0;
-  $('#fName').classList.toggle('invalid', !okName);
-  $('#fPhone').classList.toggle('invalid', !okPhone);
-  if (isGate) { $('#fGate').classList.toggle('invalid', !okTown); $('#fTown').classList.remove('invalid'); }
-  else { $('#fTown').classList.toggle('invalid', !okTown); $('#fGate').classList.remove('invalid'); }
+  /* အနီစာက ဆက်နှိပ်ပြီး မပြည့်ခဲ့တဲ့ အဆင့်မှာပဲ၊ လိုတဲ့နေရာမှာပဲ ပေါ်တယ် —
+     မြို့နယ်ရွေးတုန်း/ဖြည့်နေတုန်း မပေါ်ဘူး။ ဖြည့်ပြီးသွားရင် အနီစာ ပျောက်တယ် */
+  $('#fName').classList.toggle('invalid', coInfoErrorsShown && !okName);
+  $('#fPhone').classList.toggle('invalid', coInfoErrorsShown && !okPhone);
+  if (isGate) { $('#fGate').classList.toggle('invalid', coGateErrorShown && !okTown); $('#fTown').classList.remove('invalid'); }
+  else { $('#fTown').classList.toggle('invalid', coInfoErrorsShown && !okTown); $('#fGate').classList.remove('invalid'); }
   const addrField = $('#inAddr').closest('.field');
-  addrField.classList.toggle('invalid', !okAddr);
+  addrField.classList.toggle('invalid', coInfoErrorsShown && !okAddr);
   const okMethod = !!co.method;
   const payNow = totals().payNow;
   // လွှဲငွေပမာဏက payNow အတိုင်း အလိုအလျောက် ပို့တယ် (Audit H1 exact amount server စစ်)
@@ -1344,6 +1368,7 @@ function pendingOrderIdentity(fingerprint) {
 }
 async function placeOrder() {
   if (placeBusy) return;               // ၂ ခါ နှိပ်မိရင် တစ်ခုတည်း
+  coInfoErrorsShown = true; coGateErrorShown = true;   // Order နှိပ်မှပဲ အနီစာ ပြ
   if (!validateCheckout()) return;
   placeBusy = true;
   const btn = $('#placeBtn');
@@ -1413,6 +1438,7 @@ async function placeOrder() {
         if (!used.includes(h)) { used.push(h); localStorage.setItem('zuu_receipt_hashes', JSON.stringify(used.slice(-50))); } }
     } catch (e) {}
     co.transferType = null; co.receiptFile = null; co.receiptPreview = ''; co.receiptCheck = null; co.method = null; co.terms = false;
+    coInfoErrorsShown = false; coGateErrorShown = false;
     co.note = ''; co.noteOpts = []; co.noteOpen = false;
     coStep = 1;
     navTo(4, false);
